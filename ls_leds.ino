@@ -362,15 +362,8 @@ void refreshLedColumn(unsigned long now) {
         break;
     }
 
-    byte r = 0, g = 0, b = 0;
-    if (cellDisplay) {
-      r = color / 25u;
-      g = (color / 5u) % 5u;
-      b = color % 5u;
-    }
-
-    tta_led[(uint16_t)actualCol * MAXROWS + rowCount] =
-        (byte)(r * 25u + g * 5u + b);
+    // the color field already holds the 5x5x5 index the DMA engine consumes
+    tta_led[(uint16_t)actualCol * MAXROWS + rowCount] = cellDisplay ? color : 0;
   }
 
   if (++ledCol >= NUMCOLS) ledCol = 0;
