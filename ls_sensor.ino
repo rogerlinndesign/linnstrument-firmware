@@ -233,7 +233,8 @@ inline short spiAnalogRead() {
 
 /*
  selectSensorCell:
- Sends a 16-bit word over SPI to the touch sensor in order to set the analog switches to:
+ Publishes a request so the DMA engine sends a 16-bit word over SPI to the touch sensor (built by mux_x/mux_y/mux_z in
+ tta_adc_fast_vet.c), in order to set the analog switches to:
  1) select a column and row, and
  2) connect ends of rows and columns to various combination of 3.3 volts, ground and ADC (with or without pullup) in order to read X, Y or Z.
 
