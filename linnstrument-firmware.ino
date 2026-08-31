@@ -66,8 +66,7 @@ const char* OSVersionBuild = ".078";
 // Touch surface constants
 byte LINNMODEL = 200;
 
-#define MAXCOLS 26
-#define MAXROWS 8
+// MAXCOLS and MAXROWS are defined in tta_adc_fast_vet.h so the sketch and the DMA engine can't drift apart
 
 byte NUMCOLS = 26;                   // number of touch sensor columns currently used for device
 byte NUMROWS = 8;                    // number of touch sensor rows

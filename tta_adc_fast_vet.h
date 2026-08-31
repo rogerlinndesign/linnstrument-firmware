@@ -4,14 +4,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* The Arduino sketch defines these too; keep the C tape backend independent
- * of the sketch's generated translation unit. */
-#ifndef MAXCOLS
+/* Single definition of the sensor grid dimensions, shared by the sketch and
+ * tta_adc_fast_vet.c so both translation units size and index tta_led alike. */
 #define MAXCOLS 26
-#endif
-#ifndef MAXROWS
 #define MAXROWS 8
-#endif
 
 extern uint8_t LINNMODEL;
 extern uint8_t NUMCOLS;
