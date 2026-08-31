@@ -41,7 +41,7 @@ LinnStrument features, the CC faders will take precedence.
 | 13            | User Firmware decimation interval in milliseconds, default about 8, 0 is off, at least 12 in low power mode
 | 20            | Column coordinate for cell color change with CC 22 (starts from 0)
 | 21            | Row coordinate for cell color change with CC 22 (starts from 0)
-| 22            | Color the cell set with CC 20 and 21, see the color values below; 0, 7 or 12 and up switch it off
+| 22            | Color the cell set with CC 20 and 21, see the color values below; 0, 7 or 18 and up switch it off
 | 23            | Make current custom cell colors persistent as pattern (0-2) 
 | 24            | Clear persisted custom cell colors pattern (0-2)
 | 25            | Color the cell set with CC 20 and 21 and move on to the next cell to the right, then the next row up
@@ -108,10 +108,10 @@ words, and the named values are written as `n: label` pairs in parentheses.
 | 27   | 0-1   | Split Left Send Z (0: Off, 1: On)
 | 28   | 0-2   | Split Left MIDI Expression For Z (0: Poly Aftertouch, 1: Channel Aftertouch, 2: CC defined in #29) 
 | 29   | 0-127 | Split Left MIDI CC For Z (CC 11 is recommended, any CC is possible though)
-| 30   | 1-11  | Split Left Color Main (see color value table below)
-| 31   | 1-11  | Split Left Color Accent (see color value table below)
-| 32   | 0-11  | Split Left Color Played (see color value table below)
-| 33   | 1-11  | Split Left Color LowRow (see color value table below)
+| 30   | 1-17  | Split Left Color Main (see color value table below)
+| 31   | 1-17  | Split Left Color Accent (see color value table below)
+| 32   | 0-17  | Split Left Color Played (see color value table below)
+| 33   | 1-17  | Split Left Color LowRow (see color value table below)
 | 34   | 0-7   | Split Left LowRow Mode (0: Off, 1: Sust, 2: Restr, 3: Strum, 4: Arp, 5: Bend, 6: CC1, 7: CC16-18)
 | 35   | 0-4   | Split Left Special (0: Off, 1: Arpeg, 2: CC Faders, 3: Strum, 4: Sequencer)
 | 36   | 0-10  | Split Left Octave (0: -5, 1: -4, 2: -3, 3: -2, 4: -1, 5: 0, 6: +1, 7: +2, 8: +3, 9: +4, 10: +5)
@@ -176,10 +176,10 @@ words, and the named values are written as `n: label` pairs in parentheses.
 | 127  | 0-1   | Split Right Send Z (0: Off, 1: On)
 | 128  | 0-2   | Split Right MIDI Expression For Z (0: Poly Aftertouch, 1: Channel Aftertouch, 2: CC defined in #129)
 | 129  | 0-127 | Split Right MIDI CC For Z (CC 11 is recommended, any CC is possible though)
-| 130  | 1-11  | Split Right Color Main (see color value table below)
-| 131  | 1-11  | Split Right Color Accent (see color value table below)
-| 132  | 0-11  | Split Right Color Played (see color value table below)
-| 133  | 1-11  | Split Right Color LowRow (see color value table below)
+| 130  | 1-17  | Split Right Color Main (see color value table below)
+| 131  | 1-17  | Split Right Color Accent (see color value table below)
+| 132  | 0-17  | Split Right Color Played (see color value table below)
+| 133  | 1-17  | Split Right Color LowRow (see color value table below)
 | 134  | 0-7   | Split Right LowRow Mode (0: Off, 1: Sust, 2: Restr, 3: Strum, 4: Arp, 5: Bend, 6: CC1, 7: CC16-18)
 | 135  | 0-4   | Split Right Special (0: Off, 1: Arpeg, 2: CC Faders, 3: Strum, 4: Sequencer)
 | 136  | 0-10  | Split Right Octave (0: -5, 1: -4, 2: -3, 3: -2, 4: -1, 5: 0, 6: +1, 7: +2, 8: +3, 9: +4, 10: +5)
@@ -323,6 +323,12 @@ Color Values
 | 9     | Orange
 | 10    | Lime
 | 11    | Pink
+| 12    | Amber
+| 13    | Teal
+| 14    | Sky Blue
+| 15    | Violet
+| 16    | Rose
+| 17    | Mint
 
 Touch Animation Values
 ======================

@@ -191,7 +191,7 @@ Lights
 
 CC 20 selects a column and CC 21 a row, counting from 0 on the switch column and the bottom row.
 CC 22 then sets that cell's color from the color table in `midi.md`. The colors 1 to 6 and 8 to
-11 light it, while 0, 7 (black) and any value of 12 and higher switch it off. Column 0 can be
+17 light it, while 0, 7 (black) and any value of 18 and higher switch it off. Column 0 can be
 painted like any other, including the Global Settings cell, whose yellow light is then covered.
 A CC 20 or CC 21 beyond the instrument's columns or rows is ignored, and the cursor keeps its
 previous value. These lights live on their own layer, which is cleared when the mode is left, so
@@ -301,7 +301,7 @@ Incoming:
 | CC 13    | any     | milliseconds | Decimation interval, 0 is off, at least 12 in low power   |
 | CC 20    | any     | column       | Column for the next CC 22                                 |
 | CC 21    | any     | row          | Row for the next CC 22                                    |
-| CC 22    | any     | color        | Light the selected cell, 0, 7 or 12 and up switch it off  |
+| CC 22    | any     | color        | Light the selected cell, 0, 7 or 18 and up switch it off  |
 | CC 25    | any     | color        | Light the selected cell and select the next one           |
 | CC 26    | any     | 0 to 3       | Font: tiny, small, big, condensed                         |
 | CC 27    | any     | ASCII        | Append a character to the text, 0 clears the text         |
