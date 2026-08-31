@@ -1300,20 +1300,10 @@ void setup() {
   /*!!*/  pinMode(36, OUTPUT);
   /*!!*/  digitalWrite(36, HIGH);                             // set to use USB jack
   /*!!*/
-  /*!!*/  // initialize the SPI port for setting one column of LEDs
+  /*!!*/  // only the pin routing, the modes and speeds of all three chip selects are owned by apply_spi in tta_adc_fast_vet.c
   /*!!*/  SPI.begin(SPI_LEDS);
-  /*!!*/  SPI.setDataMode(SPI_LEDS, SPI_MODE0);
-  /*!!*/  SPI.setClockDivider(SPI_LEDS, 4);                   // max clock is about 20 mHz. 4 = 21 mHz. Transferring all 4 bytes takes 1.9 uS.
-  /*!!*/
-  /*!!*/  // initialize the SPI port for setting analog switches in touch sensor
   /*!!*/  SPI.begin(SPI_SENSOR);
-  /*!!*/  SPI.setDataMode(SPI_SENSOR, SPI_MODE0);
-  /*!!*/  SPI.setClockDivider(SPI_SENSOR, 4);                 // set clock speed to 84/4 = 21 mHz. Max clock is 25mHz @ 4.5v
-  /*!!*/
-  /*!!*/  // initialize the SPI input port for reading the TI ADS7883 ADC
   /*!!*/  SPI.begin(SPI_ADC);
-  /*!!*/  SPI.setDataMode(SPI_ADC, SPI_MODE0);
-  /*!!*/  SPI.setClockDivider(SPI_ADC, 4);                    // set speed to 84/4 = 21 mHz. Max clock for ADC is 32 mHz @ 2.7-4.5v, 48mHz @ 4.5-5.5v
   /*!!*/
   /*!!*/  // Initialize the output enable line for the 2 LED display chips
   /*!!*/  pinMode(37, OUTPUT);
