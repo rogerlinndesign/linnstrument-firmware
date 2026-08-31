@@ -247,6 +247,12 @@ byte getLedColor(byte col, byte row, byte layer) {
   return (ledVisible(layer, col, row) & LED_CELL_COLOR_MASK) >> LED_CELL_COLOR_SHIFT;
 }
 
+// distinguishes a cell painted black (color 0, display on) from an unpainted one, which getLedColor alone cannot
+byte getLedDisplay(byte col, byte row, byte layer) {
+  if (col >= NUMCOLS || row >= NUMROWS || layer > MAX_LED_LAYERS) return cellOff;
+  return ledVisible(layer, col, row) & LED_CELL_DISPLAY_MASK;
+}
+
 // light up a single LED with the default color
 void lightLed(byte col, byte row) {
   setLed(col, row, globalColor, cellOn);
