@@ -80,6 +80,14 @@ static byte packPersistentLedCell(uint16_t data) {
     return (COLOR_BLACK << LED_CELL_COLOR_SHIFT) | display;
   }
 
+  // today the layers only ever hold exact palette values, the distance search
+  // below is a fallback for future non-palette colors
+  for (byte candidate = COLOR_OFF; candidate <= COLOR_PALETTE_LAST; ++candidate) {
+    if (paletteColorToRgb[candidate] == color) {
+      return (candidate << LED_CELL_COLOR_SHIFT) | display;
+    }
+  }
+
   byte nearest = COLOR_OFF;
   unsigned int nearestDistance = UINT_MAX;
   for (byte candidate = COLOR_OFF; candidate <= COLOR_PALETTE_LAST; ++candidate) {
