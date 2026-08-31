@@ -1319,8 +1319,11 @@ void setup() {
   /*!!*/  pinMode(37, OUTPUT);
   /*!!*/  digitalWrite(37, HIGH);
   /*!!*/
-  /*!!*/  tta_init();
-  /*!!*/  tta_start();
+  /*!!*/  // a failed DMA engine start means no sensing or LED output at all, halt deliberately
+  /*!!*/  // instead of booting a silently dead unit, the erase pin still allows reflashing
+  /*!!*/  if (!tta_init() || !tta_start()) {
+  /*!!*/    while (true);
+  /*!!*/  }
   /*!!*/  initializeSensors();
   /*!!*/
   /*!!*/  if (switchPressAtStartup(0)) {
