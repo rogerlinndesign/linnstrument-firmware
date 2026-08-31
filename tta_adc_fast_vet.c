@@ -712,13 +712,18 @@ tta_sensor_request_y(uint16_t pad)
     return publish_sensor_request(pad, mux_y(pad));
 }
 
+/* Orders of magnitude above the few thousand spin passes of a normal wait, so
+ * it only fires on a genuine tape stall, which then degrades sensor reads
+ * instead of hanging the single-threaded firmware forever. */
+#define TTA_SENSOR_WAIT_SPIN_LIMIT 200000u
+
 bool
 tta_sensor_wait_acquired_token(uint32_t token)
 {
     if (token == 0u)
         return false;
 
-    while (g_running) {
+    for (uint32_t spin = 0u; g_running && spin < TTA_SENSOR_WAIT_SPIN_LIMIT; ++spin) {
         if (g_rx_token_latch == token) {
             __DMB();
             return true;
@@ -736,7 +741,7 @@ tta_sensor_wait_token(uint32_t token)
 
     /* Exact-token wait is intentional. The request register is latest-wins,
      * so callers must not supersede a token they intend to wait for. */
-    while (g_running) {
+    for (uint32_t spin = 0u; g_running && spin < TTA_SENSOR_WAIT_SPIN_LIMIT; ++spin) {
         if (g_sensor_completed_token == token) {
             __DMB();
             return true;
