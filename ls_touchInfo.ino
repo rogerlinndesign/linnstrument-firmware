@@ -184,7 +184,7 @@ void initializeTouchInfo() {
       cell(col, row).velocity = 0;
       cell(col, row).note = -1;
       cell(col, row).channel = -1;
-      cell(col, row).octaveOffset = 0;
+      cell(col, row).transposeOffset = 0;
       cell(col, row).fxdPrevPressure = 0;
       cell(col, row).fxdPrevTimbre = FXD_CONST_255;
       cell(col, row).clearPhantoms();
@@ -608,7 +608,7 @@ boolean TouchInfo::hasUsableX() {
 void TouchInfo::clearMusicalData() {
   note = -1;
   channel = -1;
-  octaveOffset = 0;
+  transposeOffset = 0;
   fxdPrevPressure = 0;
   fxdPrevTimbre = FXD_CONST_255;
 }

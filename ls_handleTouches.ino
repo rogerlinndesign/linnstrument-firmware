@@ -172,7 +172,7 @@ void transferFromSameRowCell(byte col) {
   sensorCell->initialY = fromCell->initialY;
   sensorCell->note = fromCell->note;
   sensorCell->channel = fromCell->channel;
-  sensorCell->octaveOffset = fromCell->octaveOffset;
+  sensorCell->transposeOffset = fromCell->transposeOffset;
   sensorCell->fxdPrevPressure = fromCell->fxdPrevPressure;
   sensorCell->fxdPrevTimbre = fromCell->fxdPrevTimbre;
   sensorCell->velocity = fromCell->velocity;
@@ -194,7 +194,7 @@ void transferFromSameRowCell(byte col) {
 
   fromCell->note = -1;
   fromCell->channel = -1;
-  fromCell->octaveOffset = 0;
+  fromCell->transposeOffset = 0;
   fromCell->fxdPrevPressure = 0;
   fromCell->fxdPrevTimbre = FXD_CONST_255;
   fromCell->velocity = 0;
@@ -223,7 +223,7 @@ void transferToSameRowCell(byte col) {
   toCell->initialY = sensorCell->initialY;
   toCell->note = sensorCell->note;
   toCell->channel = sensorCell->channel;
-  toCell->octaveOffset = sensorCell->octaveOffset;
+  toCell->transposeOffset = sensorCell->transposeOffset;
   toCell->fxdPrevPressure = sensorCell->fxdPrevPressure;
   toCell->fxdPrevTimbre = sensorCell->fxdPrevTimbre;
   toCell->velocity = sensorCell->velocity;
@@ -245,7 +245,7 @@ void transferToSameRowCell(byte col) {
 
   sensorCell->note = -1;
   sensorCell->channel = -1;
-  sensorCell->octaveOffset = 0;
+  sensorCell->transposeOffset = 0;
   sensorCell->fxdPrevPressure = 0;
   sensorCell->fxdPrevTimbre = FXD_CONST_255;
   sensorCell->velocity = 0;
@@ -1265,7 +1265,7 @@ void prepareNewNote(signed char notenum) {
   byte channel = takeChannel(sensorSplit, sensorRow);
   sensorCell->note = notenum;
   sensorCell->channel = channel;
-  sensorCell->octaveOffset = Split[sensorSplit].transposeOctave;
+  sensorCell->transposeOffset = Split[sensorSplit].transposeOctave + Split[sensorSplit].transposePitch;
   
   // change the focused cell
   FocusCell& focused = focus(sensorSplit, channel);
@@ -1840,11 +1840,11 @@ void handleTouchRelease() {
       }
       // if no notes are active anymore, reset the highlighted cells
       else if (Split[sensorSplit].playedTouchMode == playedSame) {
-        // calculate the difference between the octave offset when the note was turned on and the octave offset
-        // that is currently in use on the split, since the octave can change on the fly, while playing,
-        // hence changing the position of notes on the surface
-        short octaveOffsetDifference = Split[sensorSplit].transposeOctave - sensorCell->octaveOffset;
-        short realSensorNote = sensorCell->note + octaveOffsetDifference;
+        // calculate the difference between the transpose when the note was turned on and the transpose
+        // that is currently in use on the split, since the octave and pitch can change on the fly, while
+        // playing, hence changing the position of notes on the surface
+        short transpose = Split[sensorSplit].transposeOctave + Split[sensorSplit].transposePitch;
+        short realSensorNote = sensorCell->note + transpose - sensorCell->transposeOffset;
 
         // ensure that no other notes of the same value are still active
         boolean allNotesOff = true;
@@ -1861,7 +1861,7 @@ void handleTouchRelease() {
             if (!(sensorCol == touchedCol && sensorRow == row) &&
                 sensorSplit == getSplitOf(touchedCol) &&
                 cell(touchedCol, row).touched == touchedCell &&
-                cell(touchedCol, row).note + Split[sensorSplit].transposeOctave - cell(touchedCol, row).octaveOffset == realSensorNote) {
+                cell(touchedCol, row).note + transpose - cell(touchedCol, row).transposeOffset == realSensorNote) {
               allNotesOff = false;
               break;
             }
