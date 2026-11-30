@@ -215,6 +215,12 @@ public:
   // whether a foot switch's assignment stays on until switched off, as sustain or the arpeggiator
   // do, rather than acting once, as an octave or a preset change does
   virtual bool footSwitchLatches(int which) = 0;
+  // the raw Z a touch reports at which the firmware's pressure starts to rise from 0, and the one
+  // at which it's full, under the sensor and pressure settings as they are
+  struct PressureRange {
+    int start = 0, full = 0;
+  };
+  virtual PressureRange pressureRange() = 0;
 
   // The step sequencer, one per split, read as it is and changed as its own screen changes it.
   // Every change runs on the firmware's thread, between two of its loops.

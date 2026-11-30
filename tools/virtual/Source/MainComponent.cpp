@@ -52,14 +52,14 @@ MainComponent::MainComponent(int model) {
   pressureLabel.setText("PRESSURE", juce::dontSendNotification);
   velocityLabel.setText("VELOCITY", juce::dontSendNotification);
 
-  pressureSlider.setRange(100, 3000, 1);
-  pressureSlider.setValue(600, juce::dontSendNotification);
+  pressureSlider.setRange(0, 1, 0.01);
+  pressureSlider.setValue(Engine::defaultPressureLevel, juce::dontSendNotification);
   pressureSlider.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
   pressureSlider.setTitle("Pressure");
   pressureSlider.setTooltip("How hard the mouse presses: the pressure every touch reports");
   pressureSlider.setHelpText(pressureSlider.getTooltip());
   pressureLabel.attachToComponent(&pressureSlider, true);
-  pressureSlider.onValueChange = [this] { engine.setPressure((int) pressureSlider.getValue()); };
+  pressureSlider.onValueChange = [this] { engine.setPressureLevel((float) pressureSlider.getValue()); };
   addAndMakeVisible(pressureSlider);
 
   velocitySlider.setRange(1, 12, 1);

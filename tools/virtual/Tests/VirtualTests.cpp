@@ -861,7 +861,7 @@ void a_slide_keeps_the_pressure_steady() {
   CHECK(e.move(9, 3, 0.1f, 0.5f, 130));
   for (int i = 0; i < 200; ++i) {
     Engine::TouchView view;
-    CHECK(e.touchAt(9, 3, view) && view.pressure > 0);
+    CHECK(e.touchAt(9, 3, view) && view.z > 0);
     std::this_thread::sleep_for(std::chrono::microseconds(200));
   }
   lift(9);
@@ -996,6 +996,52 @@ void a_new_pressure_reaches_the_notes_already_held() {
   int lightAgain = lastPolyPressure(drained(e));
   expect(light >= 0 && firm > light + 20, "pressure " + juce::String(light) + " then " + juce::String(firm));
   expect(lightAgain < firm - 20, "and back to " + juce::String(lightAgain));
+  e.release(5, 3);
+  drained(e);
+  e.setPressure(600);
+}
+
+// the poly pressure a held note settles at with the pressure at a level, and whether it's still held
+std::pair<int, bool> pressureAtLevel(Engine& e, float level) {
+  e.setPressureLevel(level);
+  std::this_thread::sleep_for(std::chrono::milliseconds(120));
+  auto messages = e.takeMidiOut();
+  bool ended = false;
+  for (auto& m : messages) ended |= m.size() == 3 && ((m[0] & 0xf0) == 0x80 || ((m[0] & 0xf0) == 0x90 && m[2] == 0));
+  return { lastPolyPressure(messages), !ended };
+}
+
+void a_pressure_level_spans_the_firmwares_whole_pressure() {
+  auto& e = engine();
+  e.setPressureLevel(0.5f);
+  e.press(5, 3, 0.5f, 0.5f);
+  drained(e);
+  // Medium, High, and Medium with the pressure as aftertouch
+  for (auto [sensitivity, aftertouch] : { std::pair { 1, 0 }, std::pair { 2, 0 }, std::pair { 1, 1 } }) {
+    nrpn(e, 233, sensitivity);
+    nrpn(e, 244, aftertouch);
+    juce::String setting = " at sensitivity " + juce::String(sensitivity) + ", aftertouch " + juce::String(aftertouch);
+    auto full = pressureAtLevel(e, 1.0f);
+    auto almost = pressureAtLevel(e, 0.9f);
+    auto half = pressureAtLevel(e, 0.5f);
+    auto none = pressureAtLevel(e, 0.0f);
+    expect(full.first == 127 && full.second, "full " + juce::String(full.first) + setting);
+    expect(almost.first > 100 && almost.first < 127, "almost full " + juce::String(almost.first) + setting);
+    expect(std::abs(half.first - 64) <= 6, "half " + juce::String(half.first) + setting);
+    expect(none.first == 0 && none.second, "none " + juce::String(none.first) + (none.second ? " held" : " let go") + setting);
+    Engine::TouchView view;
+    e.setPressureLevel(0.5f);
+    expect(waitFor([&] { return e.touchAt(5, 3, view) && std::abs(view.pressure - 0.5f) < 0.02f; }), "drawn at " + juce::String(view.pressure) + setting);
+  }
+  // a level held while a setting changes keeps its place in the new range
+  pressureAtLevel(e, 0.5f);
+  nrpn(e, 244, 0);
+  nrpn(e, 233, 0);
+  std::this_thread::sleep_for(std::chrono::milliseconds(120));
+  int kept = lastPolyPressure(e.takeMidiOut());
+  expect(std::abs(kept - 64) <= 6, "kept " + juce::String(kept) + " at sensitivity 0");
+  nrpn(e, 233, 1);
+  nrpn(e, 244, 0);
   e.release(5, 3);
   drained(e);
   e.setPressure(600);
@@ -1686,7 +1732,7 @@ void a_soft_press_rises_slowly_and_a_hard_one_at_once() {
   e.press(5, 3, 0.5f, 0.5f);
   std::this_thread::sleep_for(std::chrono::milliseconds(150));
   double landed = Engine::strikeLevel(1);
-  CHECK(e.touchAt(5, 3, view) && (view.pressure * 3000.0 - landed) / (600 - landed) < 0.6);
+  CHECK(e.touchAt(5, 3, view) && (view.z - landed) / (600 - landed) < 0.6);
   e.release(5, 3);
   std::this_thread::sleep_for(std::chrono::milliseconds(80));
   // and a higher pressure is reached sooner, which the rate sets whatever the clock does
@@ -1696,7 +1742,7 @@ void a_soft_press_rises_slowly_and_a_hard_one_at_once() {
   e.setStrike(12);
   e.press(5, 3, 0.5f, 0.5f);
   std::this_thread::sleep_for(std::chrono::milliseconds(30));
-  CHECK(e.touchAt(5, 3, view) && std::abs(view.pressure - 0.5f) < 0.02f);
+  CHECK(e.touchAt(5, 3, view) && std::abs(view.z - 1500) < 60);
   e.release(5, 3);
   std::this_thread::sleep_for(std::chrono::milliseconds(80));
   e.setStrike(10);
@@ -2443,6 +2489,7 @@ Suite slides("Slides through the firmware", {
 
 Suite expression("Expression", {
   { "a_new_pressure_reaches_the_notes_already_held", a_new_pressure_reaches_the_notes_already_held },
+  { "a_pressure_level_spans_the_firmwares_whole_pressure", a_pressure_level_spans_the_firmwares_whole_pressure },
 });
 
 Suite bridge("Firmware bridge", {

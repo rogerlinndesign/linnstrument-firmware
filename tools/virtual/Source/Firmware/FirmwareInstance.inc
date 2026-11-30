@@ -487,6 +487,27 @@ public:
     return isStatefulSwitchAssignment(Global.switchAssignment[which == 0 ? SWITCH_FOOT_L : SWITCH_FOOT_R]);
   }
 
+  // as TouchInfo::refreshZ() reads a playing cell, whose Z_BIAS is neutral here
+  PressureRange pressureRange() override {
+    int sensorRange = calculateSensorRangeZ();
+    int rangePressure = calculatePreferredPressureRange(sensorRange);
+    int from = 0, to = rangePressure;
+    if (Global.pressureAftertouch) {
+      int rangeVelocity = sensorRange;
+      switch (Global.velocitySensitivity) {
+        case velocityHigh: rangeVelocity -= 254; break;
+        case velocityMedium: rangeVelocity -= 63; break;
+        case velocityLow: rangeVelocity += 127; break;
+        case velocityFixed: break;
+      }
+      from = rangeVelocity - rangePressure / 5;
+      to = rangeVelocity;
+    }
+    int sensitivity = Device.sensorSensitivityZ;
+    auto raw = [sensitivity](int scaled) { return (scaled * 100 + sensitivity - 1) / sensitivity; };
+    return { raw(Device.sensorLoZ + from), raw(Device.sensorLoZ + to) };
+  }
+
   std::vector<uint8_t> flashImage() override {
     return std::vector<uint8_t>(dueFlashStorage.storage, dueFlashStorage.storage + LINN_FAKE_FLASH_SIZE);
   }

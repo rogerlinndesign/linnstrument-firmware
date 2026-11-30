@@ -153,6 +153,14 @@ void Engine::run() {
 // how long the next scan takes
 int Engine::advanceTouches(double millis) {
   const juce::ScopedLock lock(touchLock);
+  auto range = instance->pressureRange();
+  rangeStart = range.start;
+  rangeFull = range.full;
+  float level = pressureLevel;
+  if (level >= 0) {
+    int z = rangeStart + juce::roundToInt(level * (float) (rangeFull - rangeStart));
+    if (z != pressure) pressAll(z);
+  }
   int held = 0;
   for (auto it = touches.begin(); it != touches.end();) {
     Touch& t = it->second;
@@ -308,6 +316,17 @@ bool Engine::slide(int fromCol, int row, int toCol, float yFraction) {
 
 void Engine::setPressure(int rawZ) {
   const juce::ScopedLock lock(touchLock);
+  pressureLevel = -1;
+  pressAll(rawZ);
+}
+
+void Engine::setPressureLevel(float level) {
+  const juce::ScopedLock lock(touchLock);
+  pressureLevel = juce::jlimit(0.0f, 1.0f, level);
+  pressAll(rangeStart + juce::roundToInt(pressureLevel * (float) (rangeFull - rangeStart)));
+}
+
+void Engine::pressAll(int rawZ) {
   pressure = rawZ;
   for (auto& [key, t] : touches) {
     if (!t.ownPressure && t.targetZ > 0 && t.releaseIn == 0) t.targetZ = rawZ;
@@ -335,7 +354,8 @@ bool Engine::touchAt(int col, int row, TouchView& view) const {
   if (it == touches.end() || it->second.targetZ <= 0) return false;
   view.xFraction = it->second.xFraction;
   view.yFraction = it->second.yFraction;
-  view.pressure = juce::jlimit(0.0f, 1.0f, (float) it->second.z / 3000.0f);
+  view.z = it->second.z;
+  view.pressure = juce::jlimit(0.0f, 1.0f, (float) (view.z - rangeStart) / (float) juce::jmax(1, rangeFull - rangeStart));
   return true;
 }
 

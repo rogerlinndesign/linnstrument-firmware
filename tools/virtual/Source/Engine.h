@@ -57,14 +57,21 @@ public:
   bool release(int col, int row);
   bool isTouched(int col, int row) const;
 
-  // where a touch sits in its cell and how hard it presses, 0 to 1, for drawing it
+  // where a touch sits in its cell and how hard it presses, 0 to 1 over the firmware's pressure
+  // range, for drawing it, and the raw Z it reports
   struct TouchView {
     float xFraction = 0.5f, yFraction = 0.5f, pressure = 0;
+    int z = 0;
   };
   bool touchAt(int col, int row, TouchView& view) const;
 
-  // how hard touches press, which held touches without a pressure of their own follow at once
+  // how hard touches press, which held touches without a pressure of their own follow at once: a
+  // raw Z, or a level from 0, where the firmware's pressure starts, to 1, where it's full, which
+  // keeps following the firmware's pressure settings when they change
   void setPressure(int rawZ);
+  void setPressureLevel(float level);
+  // a medium touch, a raw Z of about 600 under the default settings
+  static constexpr float defaultPressureLevel = 0.46f;
   // how hard a press strikes, from 1 for the softest to 12 for the hardest, whatever pressure it
   // then rises to
   void setStrike(int strength) { strike = juce::jlimit(1, 12, strength); }
@@ -195,8 +202,11 @@ private:
   std::atomic<int> scansRun { 0 };
   std::atomic<bool> finishing { false };   // stopping, once the firmware's MIDI is out
   int pressure = 600;
+  std::atomic<float> pressureLevel { defaultPressureLevel };
   int strike = 10;
   juce::CriticalSection touchLock;
+  int rangeStart = 160, rangeFull = 1110;   // the firmware's pressure range, as of the last scan
+  void pressAll(int rawZ);
   std::map<int, Touch> touches;
   juce::MidiDataConcatenator concatenator { 2048 };
   OutputParser parser { *this };
