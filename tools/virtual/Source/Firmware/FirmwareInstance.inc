@@ -487,6 +487,12 @@ public:
     return isStatefulSwitchAssignment(Global.switchAssignment[which == 0 ? SWITCH_FOOT_L : SWITCH_FOOT_R]);
   }
 
+  bool arpeggiating() override {
+    for (byte split = 0; split < NUMSPLITS; ++split)
+      if (isArpeggiatorEnabled(split) && noteTouchMapping[split].noteCount > 0) return true;
+    return false;
+  }
+
   // as TouchInfo::refreshZ() reads a playing cell, whose Z_BIAS is neutral here
   PressureRange pressureRange() override {
     int sensorRange = calculateSensorRangeZ();

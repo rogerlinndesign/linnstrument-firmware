@@ -201,6 +201,8 @@ M = [
  ('Engine.cpp', '      t.rising = t.landing;\n', '      t.rising = juce::jmin(t.landing, target);\n', 'whatever_the_pressure'),
  ('Engine.cpp', '      double left = 1.0 - std::pow(t.lifted / liftMillis, 2.0);', '      double left = 0;', 'lowers_the_pressure'),
  ('Firmware/FirmwareInstance.inc', '    return isStatefulSwitchAssignment(Global.switchAssignment[which == 0 ? SWITCH_FOOT_L : SWITCH_FOOT_R]);', '    return isStatefulSwitchAssignment(Global.switchAssignment[SWITCH_FOOT_R]);', 'foot_switches_latch'),
+ ('Firmware/FirmwareInstance.inc', '      if (isArpeggiatorEnabled(split) && noteTouchMapping[split].noteCount > 0) return true;', '      if (noteTouchMapping[split].noteCount > 0) return true;', 'an_arpeggio_playing'),
+ ('Firmware/FirmwareInstance.inc', '      if (isArpeggiatorEnabled(split) && noteTouchMapping[split].noteCount > 0) return true;', '      if (isArpeggiatorEnabled(split)) return true;', 'an_arpeggio_playing'),
  ('Firmware/FirmwareInstance.inc', '  void liftSensorLimits(bool lifted) override { sensorLimitsLifted = lifted; }', '  void liftSensorLimits(bool) override {}', 'fourth_touch_into_a_column'),
  ('Engine.h', 'return 1000.0 / (800.0 * std::pow(15.0 / 800.0,', 'return 1000.0 / (80.0 * std::pow(15.0 / 80.0,', 'rises_slowly'),
  ('Engine.h', 'return 1000.0 / (800.0 * std::pow(15.0 / 800.0,', 'return 1000.0 / (800.0 * std::pow(150.0 / 800.0,', 'rises_slowly'),

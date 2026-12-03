@@ -1595,6 +1595,35 @@ void the_bridge_reports_which_foot_switches_latch() {
   CHECK(waitFor([&] { return e.firmware().footSwitchLatches(0); }));
 }
 
+// NRPN 35 turns the left split's arpeggiator on, and NRPN 231 9 makes the right foot switch Latch
+void the_bridge_reports_an_arpeggio_playing() {
+  auto& e = engine();
+  nrpn(e, 35, 1);
+  nrpn(e, 231, 9);
+  CHECK(waitFor([&e] { return !e.firmware().arpeggiating(); }));
+  e.press(3, 3, 0.5f, 0.5f);
+  CHECK(waitFor([&e] { return e.firmware().arpeggiating(); }));
+  e.release(3, 3);
+  CHECK(waitFor([&e] { return !e.firmware().arpeggiating(); }));
+  // latched by the pedal after the finger lifts, until the pedal comes up
+  e.setFootSwitch(1, true);
+  e.press(3, 3, 0.5f, 0.5f);
+  CHECK(waitFor([&e] { return e.firmware().arpeggiating(); }));
+  e.release(3, 3);
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  CHECK(e.firmware().arpeggiating());
+  e.setFootSwitch(1, false);
+  CHECK(waitFor([&e] { return !e.firmware().arpeggiating(); }));
+  // back to sustain and no arpeggiator, for the tests after, a held note then no arpeggio
+  nrpn(e, 231, 2);
+  nrpn(e, 35, 0);
+  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  e.press(3, 3, 0.5f, 0.5f);
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  CHECK(!e.firmware().arpeggiating());
+  e.release(3, 3);
+}
+
 // NRPN 238 sets the tempo, as an editor would
 void a_note_sent_on_a_splits_note_channel_lights_its_pads() {
   auto& e = engine();
@@ -2505,6 +2534,7 @@ Suite bridge("Firmware bridge", {
   { "the_nameplate_is_the_panels", the_nameplate_is_the_panels },
   { "painted_bold_text_is_mulish_bold", painted_bold_text_is_mulish_bold },
   { "the_engines_ports_are_listed_by_their_identifiers", the_engines_ports_are_listed_by_their_identifiers },
+  { "the_bridge_reports_an_arpeggio_playing", the_bridge_reports_an_arpeggio_playing },
   { "the_bridge_reports_the_tempo", the_bridge_reports_the_tempo },
   { "the_bridge_reports_which_foot_switches_latch", the_bridge_reports_which_foot_switches_latch },
   { "lifted_sensor_limits_let_a_fourth_touch_into_a_column", lifted_sensor_limits_let_a_fourth_touch_into_a_column },

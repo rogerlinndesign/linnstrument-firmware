@@ -215,6 +215,8 @@ public:
   // whether a foot switch's assignment stays on until switched off, as sustain or the arpeggiator
   // do, rather than acting once, as an octave or a preset change does
   virtual bool footSwitchLatches(int which) = 0;
+  // whether either split's arpeggiator has notes to play, held or latched
+  virtual bool arpeggiating() = 0;
   // the raw Z a touch reports at which the firmware's pressure starts to rise from 0, and the one
   // at which it's full, under the sensor and pressure settings as they are
   struct PressureRange {
