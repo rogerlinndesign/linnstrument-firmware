@@ -46,6 +46,8 @@ void TouchTracker::drag(int source, const Cell& cell) {
     lift(source, left);
   }
   else {
+    // where it's got to and how hard, for a cell it leaves down when it lifts
+    from = cell;
     move(cell);
   }
 }
@@ -56,6 +58,7 @@ void TouchTracker::up(int source) {
   Cell cell = it->second;
   drags.erase(it);
   if (!isLatched(cell.col, cell.row)) lift(-1, cell);
+  else if (cell.pressure >= 0 && settle) settle(cell);
 }
 
 void TouchTracker::toggle(const Cell& cell) {
@@ -81,4 +84,5 @@ bool TouchTracker::heldByAnother(int source, const Cell& cell) const {
 // a cell stays down while another finger is still on it
 void TouchTracker::lift(int source, const Cell& cell) {
   if (!heldByAnother(source, cell)) release(cell.col, cell.row);
+  else if (cell.pressure >= 0 && settle) settle(cell);
 }

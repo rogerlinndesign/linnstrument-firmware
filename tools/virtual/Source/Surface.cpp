@@ -14,6 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 #include "Surface.h"
+#include "SourceKey.h"
 
 #include "Firmware/FirmwareBridge.h"
 #include "LinnLookAndFeel.h"
@@ -55,11 +56,12 @@ Surface::Surface(Engine& e) : engine(e) {
   focusCell.col = 1;
   focusCell.row = 0;
   touches.press = [this](const Cell& c) {
-    engine.press(c.col, c.row, c.xFraction, c.yFraction);
+    engine.press(c.col, c.row, c.xFraction, c.yFraction, c.pressure >= 0 ? engine.rawZForLevel(c.pressure) : 0);
     if (onPress) onPress(c.col, c.row);
   };
-  touches.move = [this](const Cell& c) { engine.move(c.col, c.row, c.xFraction, c.yFraction); };
+  touches.move = [this](const Cell& c) { engine.move(c.col, c.row, c.xFraction, c.yFraction, c.pressure >= 0 ? engine.rawZForLevel(c.pressure) : 0); };
   touches.release = [this](int col, int row) { engine.release(col, row); };
+  touches.settle = [this](const Cell& c) { engine.move(c.col, c.row, c.xFraction, c.yFraction, -1); };
   touches.slide = [this](const Cell& from, const Cell& to) { return engine.slide(from.col, from.row, to.col, to.yFraction); };
   startTimerHz(Engine::refreshHz);
 }
@@ -560,22 +562,36 @@ void Surface::timerCallback() {
   repaintIfChanged();
 }
 
+// a pen reports its force as a fraction of the most it can measure, several times a firm press, so
+// half of that is full pressure
+static constexpr float penGain = 2.0f;
+
+// a pen's own pressure, where the system reports a pen with one; a finger, a mouse and a trackpad,
+// whose click can report a pressure too, press as the pressure set
+static float penPressure(const juce::MouseEvent& e) {
+  return e.source.isPen() && e.isPressureValid() ? e.pressure * penGain : -1.0f;
+}
+
 void Surface::mouseDown(const juce::MouseEvent& e) {
   grabKeyboardFocus();
   keyboardNavigating = false;
   Cell c = cellAt(e.position);
   if (!c.valid()) return;
+  c.pressure = penPressure(e);
   focusCell = c;
-  touches.down(e.source.getIndex(), c, e.mods.isShiftDown() || e.mods.isRightButtonDown());
+  // the keyboard's own press is at the pressure set, whatever touch last moved the focus
+  focusCell.pressure = -1;
+  touches.down(sourceKey(e), c, e.mods.isShiftDown() || e.mods.isRightButtonDown());
 }
 
 void Surface::mouseDrag(const juce::MouseEvent& e) {
   Cell c = cellAt(e.position);
-  if (c.valid()) touches.drag(e.source.getIndex(), c);
+  c.pressure = penPressure(e);
+  if (c.valid()) touches.drag(sourceKey(e), c);
 }
 
 void Surface::mouseUp(const juce::MouseEvent& e) {
-  touches.up(e.source.getIndex());
+  touches.up(sourceKey(e));
 }
 
 void Surface::moveFocus(int dCol, int dRow) {

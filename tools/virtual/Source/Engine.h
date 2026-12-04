@@ -46,6 +46,7 @@ public:
   // fractions are 0 to 1 inside the cell, left to right and bottom to top; rawZ 0 takes the
   // pressure the slider sets
   void press(int col, int row, float xFraction, float yFraction, int rawZ = 0);
+  // rawZ above 0 presses with a pressure of its own, below 0 goes back to the pressure set
   bool move(int col, int row, float xFraction, float yFraction, int rawZ = 0);
   // a finger sliding from a cell into the next one in its row; false when it isn't such a move
   bool slide(int fromCol, int row, int toCol, float yFraction);
@@ -72,6 +73,9 @@ public:
   void setPressureLevel(float level);
   // a medium touch, a raw Z of about 600 under the default settings
   static constexpr float defaultPressureLevel = 0.46f;
+  // the raw Z of a level from 0, where the firmware's pressure starts, to 1, where it's full, as a
+  // pen's own pressure presses
+  int rawZForLevel(float level) const;
   // how hard a press strikes, from 1 for the softest to 12 for the hardest, whatever pressure it
   // then rises to
   void setStrike(int strength) { strike = juce::jlimit(1, 12, strength); }

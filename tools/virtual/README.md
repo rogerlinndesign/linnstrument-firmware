@@ -188,7 +188,9 @@ Using it
   again, which releases any touch held down, and the reply says so. `.mcp.json` registers it for
   Claude Code as `virtual-linnstrument`, and other clients take the same command. `LINN_VIRTUAL`
   names the binary when it's not the one built under `build/virtual`.
-* Pressure sets how hard every touch presses, and Velocity how fast the strike arrives.
+* Pressure sets how hard every touch presses, and Velocity how fast the strike arrives. A touch the
+  system reports as a pen with a pressure presses with its own pressure instead, which follows the pen
+  as it's pressed harder or lighter.
 * Foot L and Foot R are the two foot switches.
 * Headings prints the headings the front panel has: the per-split settings' above the pads,
   Global Settings' below them, and on a 200 the sequencer's, above its last six columns and

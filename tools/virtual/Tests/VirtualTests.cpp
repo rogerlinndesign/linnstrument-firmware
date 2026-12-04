@@ -2422,6 +2422,74 @@ juce::MouseEvent mouseAt(Surface& surface, juce::Point<float> at) {
                           juce::Time::getCurrentTime(), at, juce::Time::getCurrentTime(), 1, false);
 }
 
+// a pen presses as hard as it's pressed, full at half its range, each move with its own pressure, beside the mouse at the
+// pressure set though JUCE numbers both 0, as it does the first finger, and the mouse's or a
+// trackpad's click pressure is no pen's; a cell the pen leaves down, held by another or latched, and
+// the keyboard's press after the pen, at the pressure set
+void a_pens_pressure_presses_its_touch() {
+  juce::Component window;
+  window.setBounds(0, 0, 1000, 400);
+  Whole l;
+  l.surface.setBounds(window.getLocalBounds());
+  window.addAndMakeVisible(l.surface);
+  window.addToDesktop(0);
+  window.setAlpha(0.0f);
+  window.setVisible(true);
+  // the pen's source, which JUCE makes for a window's first pen event
+  window.getPeer()->handleMouseEvent(juce::MouseInputSource::InputSourceType::pen, { -10, -10 }, {}, 0, 0, juce::Time::currentTimeMillis());
+  const juce::MouseInputSource* pen = nullptr;
+  for (auto& source : juce::Desktop::getInstance().getMouseSources())
+    if (source.isPen()) pen = &source;
+  CHECK(pen != nullptr);
+  if (pen == nullptr) return;
+  auto mouse = juce::Desktop::getInstance().getMainMouseSource();
+  auto& e = engine();
+  e.setPressureLevel(0.2f);
+  auto event = [&](const juce::MouseInputSource& source, int col, int row, float pressure, bool latch = false, float x = 0.5f) {
+    auto pad = l.surface.padBounds(col, row);
+    juce::Point<float> at { pad.getX() + pad.getWidth() * x, pad.getCentreY() };
+    return juce::MouseEvent(source, at, latch ? juce::ModifierKeys(juce::ModifierKeys::shiftModifier) : juce::ModifierKeys(), pressure, 0, 0, 0, 0, &l.surface, &l.surface,
+                            juce::Time::getCurrentTime(), at, juce::Time::getCurrentTime(), 1, false);
+  };
+  Engine::TouchView v;
+  auto near = [&](int col, int row, float level) { return e.touchAt(col, row, v) && std::abs(v.z - e.rawZForLevel(level)) <= 15; };
+  // the mouse first, then the pen beside it, each moving, neither pressing the other's cell again
+  l.surface.mouseDown(event(mouse, 3, 3, 0.7f));
+  l.surface.mouseDown(event(*pen, 5, 3, 0.45f));
+  CHECK(waitFor([&] { return near(5, 3, 0.9f) && near(3, 3, 0.2f); }));
+  l.surface.mouseDrag(event(*pen, 5, 3, 0.2f));
+  l.surface.mouseDrag(event(mouse, 3, 3, 0.7f));
+  CHECK(waitFor([&] { return near(5, 3, 0.4f) && near(3, 3, 0.2f); }));
+  // half the pen's range is full pressure, and more stays full
+  l.surface.mouseDrag(event(*pen, 5, 3, 0.8f));
+  CHECK(waitFor([&] { return near(5, 3, 1.0f); }));
+  // the pen on the mouse's cell, then off it, leaves it at the pressure set
+  l.surface.mouseUp(event(*pen, 5, 3, 0));
+  l.surface.mouseDown(event(*pen, 3, 3, 0.4f));
+  CHECK(waitFor([&] { return near(3, 3, 0.8f) && !e.isTouched(5, 3); }));
+  // moved within the cell before it lifts, the cell staying where the pen left it
+  l.surface.mouseDrag(event(*pen, 3, 3, 0.4f, false, 0.85f));
+  l.surface.mouseUp(event(*pen, 3, 3, 0, false, 0.85f));
+  CHECK(waitFor([&] { return near(3, 3, 0.2f) && v.xFraction > 0.75f; }));
+  l.surface.mouseUp(event(mouse, 3, 3, 0));
+  CHECK(waitFor([&] { return !e.isTouched(3, 3); }));
+  // a cell the pen latches, at the pressure set once it lifts, then the keyboard's press after it
+  l.surface.mouseDown(event(*pen, 9, 3, 0.4f, true));
+  CHECK(waitFor([&] { return near(9, 3, 0.8f); }));
+  l.surface.mouseUp(event(*pen, 9, 3, 0));
+  CHECK(waitFor([&] { return near(9, 3, 0.2f); }));
+  l.surface.mouseDown(event(*pen, 9, 3, 0.4f, true));
+  l.surface.mouseUp(event(*pen, 9, 3, 0));
+  CHECK(waitFor([&] { return !e.isTouched(9, 3); }));
+  l.surface.keyPressed(juce::KeyPress(juce::KeyPress::spaceKey));
+  CHECK(waitFor([&] { return near(9, 3, 0.2f); }));
+  l.surface.keyPressed(juce::KeyPress(juce::KeyPress::spaceKey));
+  CHECK(waitFor([&] { return !e.isTouched(9, 3); }));
+  e.setPressureLevel(Engine::defaultPressureLevel);
+  window.removeFromDesktop();
+  drained(e);
+}
+
 // a finger's press is told to whoever listens, after the engine has it
 void a_press_is_told_after_the_engine_has_it() {
   Whole l;
@@ -2535,6 +2603,7 @@ Suite bridge("Firmware bridge", {
   { "painted_bold_text_is_mulish_bold", painted_bold_text_is_mulish_bold },
   { "the_engines_ports_are_listed_by_their_identifiers", the_engines_ports_are_listed_by_their_identifiers },
   { "the_bridge_reports_an_arpeggio_playing", the_bridge_reports_an_arpeggio_playing },
+  { "a_pens_pressure_presses_its_touch", a_pens_pressure_presses_its_touch },
   { "the_bridge_reports_the_tempo", the_bridge_reports_the_tempo },
   { "the_bridge_reports_which_foot_switches_latch", the_bridge_reports_which_foot_switches_latch },
   { "lifted_sensor_limits_let_a_fourth_touch_into_a_column", lifted_sensor_limits_let_a_fourth_touch_into_a_column },

@@ -28,17 +28,22 @@ public:
   struct Cell {
     int col = -1, row = -1;
     float xFraction = 0, yFraction = 0;
+    // a pen's pressure from 0 to 1, or -1 for a finger or a mouse, which press as the pressure set
+    float pressure = -1;
     bool valid() const { return col >= 0; }
   };
 
   std::function<void(const Cell&)> press;
   std::function<void(const Cell&)> move;
   std::function<void(int col, int row)> release;
+  // a pen's cell kept down after the pen lifts, latched or held by another touch, which goes back
+  // to the pressure set
+  std::function<void(const Cell&)> settle;
   // a finger moving into the next cell of its row, which on the instrument is a slide rather than a
   // new touch; returns false when it can't be done that way, and the move is a press and release
   std::function<bool(const Cell& from, const Cell& to)> slide;
 
-  // source tells the fingers apart: JUCE's index of the mouse or touch
+  // source tells the fingers, the pen and the mouse apart
   void down(int source, const Cell& cell, bool latch);
   void drag(int source, const Cell& cell);
   void up(int source);

@@ -277,6 +277,7 @@ bool Engine::move(int col, int row, float xFraction, float yFraction, int rawZ) 
   it->second.xFraction = xFraction;
   it->second.yFraction = yFraction;
   if (rawZ > 0) { it->second.targetZ = rawZ; it->second.ownPressure = true; }
+  else if (rawZ < 0) { it->second.targetZ = pressure; it->second.ownPressure = false; }
   else if (!it->second.ownPressure) it->second.targetZ = pressure;
   return true;
 }
@@ -318,6 +319,11 @@ void Engine::setPressure(int rawZ) {
   const juce::ScopedLock lock(touchLock);
   pressureLevel = -1;
   pressAll(rawZ);
+}
+
+int Engine::rawZForLevel(float level) const {
+  const juce::ScopedLock guard(touchLock);
+  return rangeStart + juce::roundToInt(juce::jlimit(0.0f, 1.0f, level) * (float) (rangeFull - rangeStart));
 }
 
 void Engine::setPressureLevel(float level) {
