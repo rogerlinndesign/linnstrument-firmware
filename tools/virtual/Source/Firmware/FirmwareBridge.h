@@ -217,6 +217,9 @@ public:
   virtual bool footSwitchLatches(int which) = 0;
   // whether either split's arpeggiator has notes to play, held or latched
   virtual bool arpeggiating() = 0;
+  // switches every switch on Latch or Legato that's on off, as letting go of it does, which lets go
+  // of the notes it held
+  virtual void releaseLatches() = 0;
   // the raw Z a touch reports at which the firmware's pressure starts to rise from 0, and the one
   // at which it's full, under the sensor and pressure settings as they are
   struct PressureRange {

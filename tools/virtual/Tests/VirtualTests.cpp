@@ -1581,6 +1581,57 @@ void the_bridge_reports_the_bend_range() {
   CHECK(engine().firmware().bendRange() == 2);
 }
 
+// Switch 1 on Latch or Legato, tapped on, holds an arpeggio after the finger lifts, until the bridge
+// switches it off: its light goes out, and the next arpeggio stops with its finger; Both Pedals too
+void the_bridge_releases_a_latch_switched_on() {
+  auto& e = engine();
+  int was = e.firmware().switchAssignment(3);
+  nrpn(e, 35, 1);
+  for (int assignment : { 9, 8 }) {
+    e.onFirmware([assignment](firmware::Instance& i) { i.assignSwitch(3, assignment); });
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    e.press(0, 3, 0.5f, 0.5f);
+    std::this_thread::sleep_for(std::chrono::milliseconds(80));
+    e.release(0, 3);
+    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    CHECK(e.firmware().led(0, 3).display != 0);
+    e.press(3, 3, 0.5f, 0.5f);
+    CHECK(waitFor([&e] { return e.firmware().arpeggiating(); }));
+    e.release(3, 3);
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    CHECK(e.firmware().arpeggiating());
+    e.onFirmware([](firmware::Instance& i) { i.releaseLatches(); });
+    CHECK(waitFor([&e] { return !e.firmware().arpeggiating(); }));
+    CHECK(waitFor([&e] { return e.firmware().led(0, 3).display == 0; }));
+    e.press(3, 3, 0.5f, 0.5f);
+    CHECK(waitFor([&e] { return e.firmware().arpeggiating(); }));
+    e.release(3, 3);
+    CHECK(waitFor([&e] { return !e.firmware().arpeggiating(); }));
+  }
+  // Both Pedals, the fifth switch, on Latch while both are down, each pedal on CC 65, which leaves the
+  // arpeggiator as it is
+  int leftWas = e.firmware().switchAssignment(0), rightWas = e.firmware().switchAssignment(1), bothWas = e.firmware().switchAssignment(4);
+  e.onFirmware([](firmware::Instance& i) { i.assignSwitch(0, 3); i.assignSwitch(1, 3); i.assignSwitch(4, 9); });
+  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  e.setFootSwitch(0, true);
+  e.setFootSwitch(1, true);
+  std::this_thread::sleep_for(std::chrono::milliseconds(150));
+  e.press(3, 3, 0.5f, 0.5f);
+  CHECK(waitFor([&e] { return e.firmware().arpeggiating(); }));
+  e.release(3, 3);
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  CHECK(e.firmware().arpeggiating());
+  e.onFirmware([](firmware::Instance& i) { i.releaseLatches(); });
+  CHECK(waitFor([&e] { return !e.firmware().arpeggiating(); }));
+  e.setFootSwitch(0, false);
+  e.setFootSwitch(1, false);
+  e.onFirmware([leftWas, rightWas, bothWas](firmware::Instance& i) { i.assignSwitch(0, leftWas); i.assignSwitch(1, rightWas); i.assignSwitch(4, bothWas); });
+  // back as it was, for the tests after
+  e.onFirmware([was](firmware::Instance& i) { i.assignSwitch(3, was); });
+  nrpn(e, 35, 0);
+  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+}
+
 // NRPN 230 assigns the left foot switch, 231 the right
 void the_bridge_reports_which_foot_switches_latch() {
   auto& e = engine();
@@ -2605,6 +2656,7 @@ Suite bridge("Firmware bridge", {
   { "the_bridge_reports_an_arpeggio_playing", the_bridge_reports_an_arpeggio_playing },
   { "a_pens_pressure_presses_its_touch", a_pens_pressure_presses_its_touch },
   { "the_bridge_reports_the_tempo", the_bridge_reports_the_tempo },
+  { "the_bridge_releases_a_latch_switched_on", the_bridge_releases_a_latch_switched_on },
   { "the_bridge_reports_which_foot_switches_latch", the_bridge_reports_which_foot_switches_latch },
   { "lifted_sensor_limits_let_a_fourth_touch_into_a_column", lifted_sensor_limits_let_a_fourth_touch_into_a_column },
   { "a_strike_sets_the_velocity_whatever_the_pressure", a_strike_sets_the_velocity_whatever_the_pressure },

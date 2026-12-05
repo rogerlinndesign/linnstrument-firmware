@@ -493,6 +493,19 @@ public:
     return false;
   }
 
+  void releaseLatches() override {
+    for (byte sw = 0; sw <= SWITCH_FOOT_B; ++sw) {
+      byte assignment = Global.switchAssignment[sw];
+      if (assignment != ASSIGNED_LATCH && assignment != ASSIGNED_LEGATO) continue;
+      for (byte split = 0; split < NUMSPLITS; ++split) {
+        if (!switchState[sw][split]) continue;
+        performSwitchAssignmentOff(sw, assignment, split);
+        changeSwitchState(sw, assignment, split, false);
+      }
+    }
+    updateSwitchLeds();
+  }
+
   // as TouchInfo::refreshZ() reads a playing cell, whose Z_BIAS is neutral here
   PressureRange pressureRange() override {
     int sensorRange = calculateSensorRangeZ();
