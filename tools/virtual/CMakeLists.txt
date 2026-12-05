@@ -29,7 +29,25 @@ if(JUCE_PATH)
     set(JUCE_PATH "")
   endif()
 endif()
+# JUCE with the changes kept as patches in Patches (its README says why each one), applied here to
+# whichever JUCE is used, a patch already applied left as it is, and none missing
+function(linn_patch_juce dir)
+  file(GLOB patches ${CMAKE_CURRENT_SOURCE_DIR}/Patches/*.patch)
+  foreach(patch ${patches})
+    # JUCE's sources have CRLF line endings and the patches LF
+    execute_process(COMMAND git apply --ignore-whitespace --reverse --check ${patch}
+      WORKING_DIRECTORY ${dir} RESULT_VARIABLE applied OUTPUT_QUIET ERROR_QUIET)
+    if(NOT applied EQUAL 0)
+      execute_process(COMMAND git apply --ignore-whitespace ${patch} WORKING_DIRECTORY ${dir} RESULT_VARIABLE result)
+      if(NOT result EQUAL 0)
+        message(FATAL_ERROR "${patch} doesn't apply to the JUCE in ${dir}")
+      endif()
+      message(STATUS "applied ${patch} to the JUCE in ${dir}")
+    endif()
+  endforeach()
+endfunction()
 if(JUCE_PATH)
+  linn_patch_juce(${JUCE_PATH})
   add_subdirectory(${JUCE_PATH} juce)
 else()
   include(FetchContent)
@@ -38,6 +56,7 @@ else()
     GIT_TAG ${JUCE_VERSION_TAG}
     GIT_SHALLOW TRUE)
   FetchContent_MakeAvailable(JUCE)
+  linn_patch_juce(${juce_SOURCE_DIR})
 endif()
 
 set(REPO ${CMAKE_CURRENT_SOURCE_DIR}/../..)

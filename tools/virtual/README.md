@@ -53,7 +53,8 @@ images, `Resources/Nameplate/Nameplate128.png` and `Nameplate200.png` (and `Name
 `Name200.png`, the name alone), which `make_nameplate.py LOGO_128.pdf LOGO_200.pdf` draws from
 Roger Linn Design's outlines of each model's logo; the PDFs only draw the images and are not in the
 repository. The icon is the LinnStrument Updater's. If you already have a JUCE
-checkout, pass `-DJUCE_PATH=/path/to/JUCE` to the first command to use it. Every build re-merges
+checkout, pass `-DJUCE_PATH=/path/to/JUCE` to the first command to use it. Configuring applies the
+patches in `Patches` to whichever JUCE is used, as `Patches/README.md` explains. Every build re-merges
 the sketch when a firmware file changed, so a firmware edit is just one `cmake --build` away from
 running in the window.
 
