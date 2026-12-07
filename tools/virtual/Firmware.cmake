@@ -11,9 +11,18 @@ function(linn_firmware REPO COUNT)
   # by its full path, found here in the shell's PATH, since Xcode runs build steps with a PATH of
   # its own that leaves out Homebrew's and Go's installers
   find_program(LINN_GO go REQUIRED)
+  # and with the Mac's SDK, since Xcode gives its build steps the SDK and deployment target of the
+  # platform it builds for, which the tool's C code would otherwise be compiled for, failing, and
+  # be left in Go's build cache for every later run of the tool
+  set(go_env)
+  if(CMAKE_HOST_APPLE)
+    execute_process(COMMAND xcrun --sdk macosx --show-sdk-path OUTPUT_VARIABLE mac_sdk OUTPUT_STRIP_TRAILING_WHITESPACE)
+    set(go_env ${CMAKE_COMMAND} -E env --unset=IPHONEOS_DEPLOYMENT_TARGET --unset=XROS_DEPLOYMENT_TARGET
+      --unset=TVOS_DEPLOYMENT_TARGET --unset=WATCHOS_DEPLOYMENT_TARGET --unset=MACOSX_DEPLOYMENT_TARGET SDKROOT=${mac_sdk})
+  endif()
   add_custom_command(
     OUTPUT ${merged}
-    COMMAND ${LINN_GO} run ./tools/linnstrument merge ${merged}
+    COMMAND ${go_env} ${LINN_GO} run ./tools/linnstrument merge ${merged}
     WORKING_DIRECTORY ${REPO}
     DEPENDS ${sketch} ${REPO}/tools/linnstrument/test.go ${REPO}/tools/linnstrument/main.go
     COMMENT "Merging the sketch into one file")
