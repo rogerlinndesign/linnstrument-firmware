@@ -890,12 +890,21 @@ struct SequencerProject {
 #define Project config.project
 
 #define NUMPRESETS 6
+// the version of the configuration format this firmware writes, see upgradeConfigurationSettings()
+const byte SETTINGS_VERSION = 18;
+
 struct Configuration {
   DeviceSettings device;
   PresetSettings settings;
   PresetSettings preset[NUMPRESETS];
   SequencerProject project;
 };
+#ifdef __SAM3X8E__
+// the layouts the instrument stores, which change only with a new SETTINGS_VERSION and its conversion
+// (CLAUDE.md, "Settings and persistence"); sequencer projects have no conversion and may not change
+static_assert(sizeof(Configuration) == 11888, "the stored settings changed: raise SETTINGS_VERSION and add their conversion");
+static_assert(sizeof(SequencerProject) == 6214, "sequencer projects have no conversion: their layout may not change");
+#endif
 struct Configuration config;
 
 /**************************************** SECRET SWITCHES ****************************************/

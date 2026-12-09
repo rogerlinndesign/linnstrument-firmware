@@ -73,8 +73,8 @@ phantom_needs_a_complete_rectangle	ls_handleTouches.ino	        if (rowsInColsTo
 phantom_fourth_corner_of_three_sounding_notes_does_not_sound	ls_handleTouches.ino	      if (isPhantomTouchIndividual() || isPhantomTouchContextual()) {	      if (false) {
 playing_moving_a_finger_sends_pitch_bend	ls_handleTouches.ino	        int pitch = valueX;	        int pitch = -valueX;
 serial_command_without_handshake_is_ignored	ls_serial.ino	  if (waitingForCommands) {	  if (true) {
-upgrade_copies_the_current_version_as_is	ls_extstorage.ino	      case 18:\n        if (confSize == sizeof(Configuration)) {	      case 18:\n        if (false) {
-settings_defaults	ls_settings.ino	  Device.version = 18;	  Device.version = 19;
+upgrade_copies_the_current_version_as_is	ls_extstorage.ino	      case SETTINGS_VERSION:\n        memcpy(&config, buff2, confSize);\n        result = true;	      case SETTINGS_VERSION:\n        memcpy(&config, buff2, confSize);\n        result = false;
+settings_defaults	ls_settings.ino	  Device.version = SETTINGS_VERSION;	  Device.version = SETTINGS_VERSION + 1;
 settings_sensor_prescale_default_per_model	ls_settings.ino	    Device.sensorSensitivityZ = LINNMODEL == 128 ? DEFAULT_SENSOR_SENSITIVITY_Z_128 : DEFAULT_SENSOR_SENSITIVITY_Z;	    Device.sensorSensitivityZ = DEFAULT_SENSOR_SENSITIVITY_Z;
 settings_sensor_prescale_default_per_model	ls_sensor.ino	  Device.sensorSensitivityZ = DEFAULT_SENSOR_SENSITIVITY_Z;	  Device.sensorSensitivityZ = DEFAULT_SENSOR_SENSITIVITY_Z_128;
 settings_second_store_keeps_the_newest_copy	ls_settings.ino	  dueFlashStorage.write(SETTINGS_OFFSET, marker);	  dueFlashStorage.write(SETTINGS_OFFSET, 0);
@@ -121,7 +121,7 @@ upgrade_from_v17	ls_extstorage.ino	  ConfigurationV17* s = (ConfigurationV17*)so
 upgrade_from_v17	ls_extstorage.ino	      memset(config.settings.global.removedNotes, 0, sizeof(config.settings.global.removedNotes));	
 upgrade_from_v17	ls_extstorage.ino	  copyGlobalSettingsV10(&t->global, &s->global);\n\n  copySplitSettingsV8(&t->split[LEFT], &s->split[LEFT]);	  copyGlobalSettingsV10(&t->global, &s->global);\n
 upgrade_global_settings_keep_the_layout_of_version_17	linnstrument-firmware.ino	  boolean splitActive;                       // false = split off, true = split on\n  unsigned short removedNotes[12];	  byte paddingForTheMutation;\n  boolean splitActive;                       // false = split off, true = split on\n  unsigned short removedNotes[12];
-upgrade_refuses_a_size_that_does_not_match_the_version	ls_extstorage.ino	      case 9:\n        if (confSize == sizeof(ConfigurationV9)) {	      case 9:\n        if (true) {
+upgrade_refuses_a_size_that_does_not_match_the_version	ls_extstorage.ino	  else if (confSize != configurationSize(settingsVersion)) {	  else if (false) {
 ufm_query_272_to_274_report_the_model_the_version_and_the_build	ls_midi.ino	      value = LINNMODEL;	      value = NUMCOLS;
 ufm_query_272_to_274_are_read_only	ls_midi.ino	    case 299:\n      sendNrpnParameter(value, channel);	    case 272:\n      LINNMODEL = value;\n      break;\n    case 299:\n      sendNrpnParameter(value, channel);
 ufm_cc_25_colors_the_cursor_cell_and_moves_right_then_up_from_column_0	ls_midiLights.ino	    midiCellColCC = 0;\n    midiCellRowCC += 1;	    midiCellColCC = 0;
@@ -142,7 +142,7 @@ ufm_query_reply_arrives_on_the_channel_of_the_query	ls_midi.ino	    midiSendNRPN
 ufm_query_275_reports_whether_the_instrument_is_calibrated	ls_midi.ino	      value = Device.calibrated;	      value = 1;
 serial_r_command_restores_the_settings_and_leaves_serial_mode	ls_serial.ino	  boolean settingsApplied = upgradeConfigurationSettings(settingsSize, dueFlashStorage.readAddress(SETTINGS_OFFSET));	  boolean settingsApplied = false;
 serial_restore_asks_again_for_a_batch_whose_crc_is_wrong	ls_serial.ino	  if (local_crc != remote_crc) {	  if (false) {
-serial_restore_refuses_a_blob_of_the_wrong_size_and_asks_for_calibration	ls_extstorage.ino	      case 18:\n        if (confSize == sizeof(Configuration)) {	      case 18:\n        if (true) {
+serial_restore_refuses_a_blob_of_the_wrong_size_and_asks_for_calibration	ls_extstorage.ino	  else if (confSize != configurationSize(settingsVersion)) {	  else if (false) {
 serial_restore_gives_up_after_two_seconds_without_data	ls_serial.ino	    if (calcTimeDelta(millis(), lastSerialMoment) > 2000) {\n      waitingForCommands = false;	    if (calcTimeDelta(millis(), lastSerialMoment) > 2000) {
 ufm_repeat_press_at_the_same_spot_sends_its_values_again	ls_handleTouches.ino	  resetLastMidiPolyPressure(sensorCell->note, sensorCell->channel);\n  resetLastMidiCC(sensorCol, sensorCell->channel);\n  resetLastMidiCC(sensorCol+32, sensorCell->channel);\n  resetLastMidiCC(sensorCol+64, sensorCell->channel);\n  midiSendNoteOn(LEFT,	  midiSendNoteOn(LEFT,
 midi_queue_drops_whole_messages_when_full_instead_of_lapping_itself	ls_midi.ino	  if (!midiOutQueue.hasRoom(4)) {	  if (false) {
@@ -223,9 +223,9 @@ scale_rows_holding_main_needs_the_view_its_touch_selected	ls_settings.ino	      
 scale_rows_holding_main_needs_the_view_its_touch_selected	ls_settings.ino	          if (lightSettings == sensorRow && getActiveCustomLedPattern() < 0 && !userFirmwareActive) {\n            setLed(sensorCol, sensorRow, globalColor, cellSlowPulse);	          if (getActiveCustomLedPattern() < 0 && !userFirmwareActive) {\n            setLed(sensorCol, sensorRow, globalColor, cellSlowPulse);
 scale_rows_cannot_be_set_on_a_custom_light_pattern	ls_settings.ino	          if (lightSettings == sensorRow && getActiveCustomLedPattern() < 0 && !userFirmwareActive) {\n            setLed(sensorCol, sensorRow, globalColor, cellSlowPulse);	          if (lightSettings == sensorRow && !userFirmwareActive) {\n            setLed(sensorCol, sensorRow, globalColor, cellSlowPulse);
 upgrade_from_v5	ls_extstorage.ino	        memset(config.preset[p].global.removedNotes, 0, sizeof(config.preset[p].global.removedNotes));	
-upgrade_copies_the_current_version_as_is	ls_extstorage.ino	          memcpy(&config, buff2, confSize);\n          result = true;	          memcpy(&config, buff2, confSize);\n          memset(config.settings.global.removedNotes, 0, sizeof(config.settings.global.removedNotes));\n          result = true;
+upgrade_copies_the_current_version_as_is	ls_extstorage.ino	        memcpy(&config, buff2, confSize);\n        result = true;	        memcpy(&config, buff2, confSize);\n        memset(config.settings.global.removedNotes, 0, sizeof(config.settings.global.removedNotes));\n        result = true;
 upgrade_refuses_a_newer_version	ls_extstorage.ino	  byte settingsVersion = buff2[0];	  byte settingsVersion = buff2[0];\n  memset(config.settings.global.removedNotes, 0, sizeof(config.settings.global.removedNotes));
-upgrade_refuses_a_size_that_does_not_match_the_version	ls_extstorage.ino	    void* sourceConfig = buff2;	    void* sourceConfig = buff2;\n    memset(config.settings.global.removedNotes, 0, sizeof(config.settings.global.removedNotes));
+upgrade_refuses_a_size_that_does_not_match_the_version	ls_extstorage.ino	  else if (confSize != configurationSize(settingsVersion)) {\n    result = false;	  else if (confSize != configurationSize(settingsVersion)) {\n    memset(config.settings.global.removedNotes, 0, sizeof(config.settings.global.removedNotes));\n    result = false;
 manufacturing_control_buttons_light_all_leds_in_row_colors	ls_test.ino	color = COLOR_WHITE;	color = COLOR_ORANGE;
 playing_one_channel_pressure_follows_the_hardest_touch	ls_handleTouches.ino	valueZHi = sharedChannelPressure(sensorSplit, sensorCell->channel, true, valueZHi);	valueZHi = valueZHi + 0;
 playing_one_channel_pressure_stays_up_while_a_touch_remains	ls_handleTouches.ino	pressure = sharedChannelPressure(split, channel, false, 0);	pressure = 0;
@@ -245,3 +245,10 @@ playing_channel_per_row_pressure_stays_apart_between_rows	ls_handleTouches.ino	o
 playing_one_channel_pressure_leaves_the_other_split_out	ls_handleTouches.ino	          getSplitOf(touchedCol) == split) {	          true) {
 scale_rows_transpose_lights_move_the_layout_by_pads	ls_handleTouches.ino	      lowest += pads > 0 ? -1 : 1;	      lowest += pads > 0 ? 1 : -1;
 scale_rows_transpose_lights_follow_the_scale_as_it_changes	ls_handleTouches.ino	    } while (removed & (1 << pitchClass(lowest)));	    } while (false);
+settings_layouts_change_only_with_a_new_version	linnstrument-firmware.ino	  unsigned short removedNotes[12];           // bitmask array per note lights preset of the notes that are left out of the playing rows	  unsigned short removedNotes[12];           // bitmask array per note lights preset of the notes that are left out of the playing rows\n  byte added;
+settings_layouts_change_only_with_a_new_version	linnstrument-firmware.ino	  byte activeNotes;                          // controls which collection of note lights presets is active	  byte activeNotes;                          // controls which collection of note lights presets is active\n  byte removedRows[(MAXROWS+7)/8];
+settings_layouts_change_only_with_a_new_version	linnstrument-firmware.ino	struct CalibrationX {	struct __attribute__ ((packed)) CalibrationX {
+sequencer_project_layout_never_changes	linnstrument-firmware.ino	#define SEQ_DRUM_NOTES            14	#define SEQ_DRUM_NOTES            15
+sequencer_project_layout_never_changes	linnstrument-firmware.ino	  byte data[6];	  byte data[6];\n  byte added;
+every_older_settings_version_has_a_conversion	ls_extstorage.ino	    case 17: return sizeof(ConfigurationV17);\n	
+every_older_settings_version_has_a_conversion	ls_extstorage.ino	      case 17:\n        copyConfigurationFunction = &copyConfigurationV17;\n        break;\n	

@@ -134,7 +134,7 @@ target_sources(VirtualTests PRIVATE
   Source/LinnLookAndFeel.cpp
   ${FIRMWARE_SOURCES})
 target_include_directories(VirtualTests PRIVATE Source ${CMAKE_CURRENT_BINARY_DIR}/BuildInfo)
-target_compile_definitions(VirtualTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_compile_definitions(VirtualTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 TESTS_FOLDER="${CMAKE_CURRENT_SOURCE_DIR}/Tests")
 target_link_libraries(VirtualTests PRIVATE
   VirtualLinnStrumentData
   juce::juce_gui_extra

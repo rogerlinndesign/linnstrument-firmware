@@ -1050,6 +1050,40 @@ public:
     return true;
   }
 
+  std::vector<uint8_t> storedSettings(const std::vector<uint8_t>& flash) override {
+    if (flash.size() != LINN_FAKE_FLASH_SIZE) return {};
+    size_t first = SETTINGS_OFFSET + sizeof(unsigned long);
+    byte version = flash[first];
+    size_t at = first, size = (size_t) configurationSize(version);
+    if (flash[SETTINGS_OFFSET] != 0) {
+      // a version 18 build from before this conversion booted version 17 settings as they were and
+      // wrote its second copy at its own size still marked 17, past the end of the first copy, which
+      // after that one save is still the version 17 firmware's own; every build since converts first
+      bool bootedAsTheyWere = version == 17 && flash[first + (size_t) configurationSize(18)] == version;
+      if (!bootedAsTheyWere) {
+        // the second copy follows the first at the size of the layout that saved both
+        if (size > 0 && first + 2 * size <= flash.size() && flash[first + size] == version) at = first + size;
+        else size = 0;
+      }
+    }
+    if (version == SETTINGS_VERSION && size > 0) return {};
+    if (size == 0) return { version };
+    return std::vector<uint8_t>(flash.begin() + (long) at, flash.begin() + (long) (at + size));
+  }
+
+  void restoreProjects(const std::vector<uint8_t>& flash) override {
+    if (flash.size() != LINN_FAKE_FLASH_SIZE) return;
+    // by number, as the Updater reads them from the old firmware and sends them back, each stored as
+    // storeSequencerProject() stores one, which leaves out any the firmware could never have stored
+    byte marker = flash[PROJECTS_OFFSET];
+    for (byte p = 0; p < MAX_PROJECTS; ++p) {
+      size_t source = PROJECTS_OFFSET + PROJECTS_MARKERS_SIZE + flash[PROJECT_INDEX_OFFSET(marker, p)] * SINGLE_PROJECT_SIZE;
+      // an index no firmware writes can point past the flash
+      if (source + sizeof(SequencerProject) > flash.size()) continue;
+      storeSequencerProject(p, std::vector<uint8_t>(flash.begin() + (long) source, flash.begin() + (long) (source + sizeof(SequencerProject))));
+    }
+  }
+
   size_t flashSize() override {
     return LINN_FAKE_FLASH_SIZE;
   }

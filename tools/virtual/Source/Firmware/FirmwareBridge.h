@@ -369,6 +369,13 @@ public:
   // settings of another layout converted, as the Updater's restore does, into a firmware booted
   // fresh; false when they can't be, which leaves the defaults
   virtual bool upgradeSettings(const std::vector<uint8_t>& settings) = 0;
+  // the settings a saved flash holds, as the Updater reads them from the firmware that saved it:
+  // none where they're this firmware's version, so that the flash boots as it is, else the copy
+  // loadSettings() would pick at the size of its version's layout, or its version alone where no
+  // layout of the firmware's has it
+  virtual std::vector<uint8_t> storedSettings(const std::vector<uint8_t>& flash) = 0;
+  // a saved flash's sequencer projects put back as they are, as the Updater restores them
+  virtual void restoreProjects(const std::vector<uint8_t>& flash) = 0;
   virtual size_t flashSize() = 0;
   virtual const char* version() = 0;
 };

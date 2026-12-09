@@ -995,6 +995,31 @@ struct ConfigurationV17 {
 };
 /*************************************************************************************************/
 
+// the size of the settings in each version's layout, 0 for a version none of them has
+int32_t configurationSize(byte version) {
+  switch (version) {
+    case 1: return sizeof(ConfigurationV1);
+    case 2: return sizeof(ConfigurationV2);
+    case 3: return sizeof(ConfigurationV3);
+    case 4: return sizeof(ConfigurationV4);
+    case 5: return sizeof(ConfigurationV5);
+    case 6: return sizeof(ConfigurationV6);
+    case 7: return sizeof(ConfigurationV7);
+    case 8: return sizeof(ConfigurationV8);
+    case 9: return sizeof(ConfigurationV9);
+    case 10: return sizeof(ConfigurationV10);
+    case 11: return sizeof(ConfigurationV11);
+    case 12: return sizeof(ConfigurationV12);
+    case 13: return sizeof(ConfigurationV13);
+    case 14: return sizeof(ConfigurationV14);
+    case 15: return sizeof(ConfigurationV15);
+    case 16: return sizeof(ConfigurationV16);
+    case 17: return sizeof(ConfigurationV17);
+    case SETTINGS_VERSION: return sizeof(Configuration);
+    default: return 0;
+  }
+}
+
 boolean upgradeConfigurationSettings(int32_t confSize, byte* buff2) {
   boolean result = false;
 
@@ -1004,119 +1029,87 @@ boolean upgradeConfigurationSettings(int32_t confSize, byte* buff2) {
   if (settingsVersion > Device.version) {
     result = false;
   }
+  // a size that isn't the one the version's layout has
+  else if (confSize != configurationSize(settingsVersion)) {
+    result = false;
+  }
   else {
     void* sourceConfig = buff2;
     void (*copyConfigurationFunction)(void* target, void* source) = NULL;
 
     switch (settingsVersion) {
-      // if this is v1 of the configuration format, load it in the old structure and then convert it if the size is right
+      // if this is v1 of the configuration format, load it in the old structure and then convert it
       case 1:
-        if (confSize == sizeof(ConfigurationV1)) {
-          copyConfigurationFunction = &copyConfigurationV1;
-        }
+        copyConfigurationFunction = &copyConfigurationV1;
         break;
-      // this is the v2 of the configuration configuration, apply it if the size is right
+      // this is the v2 of the configuration configuration
       case 2:
-        if (confSize == sizeof(ConfigurationV2)) {
-          copyConfigurationFunction = &copyConfigurationV2;
-        }
+        copyConfigurationFunction = &copyConfigurationV2;
         break;
-      // this is the v3 of the configuration configuration, apply it if the size is right
+      // this is the v3 of the configuration configuration
       case 3:
-        if (confSize == sizeof(ConfigurationV3)) {
-          copyConfigurationFunction = &copyConfigurationV3;
-        }
+        copyConfigurationFunction = &copyConfigurationV3;
         break;
-      // this is the v4 of the configuration configuration, apply it if the size is right
+      // this is the v4 of the configuration configuration
       case 4:
-        if (confSize == sizeof(ConfigurationV4)) {
-          copyConfigurationFunction = &copyConfigurationV4;
-        }
+        copyConfigurationFunction = &copyConfigurationV4;
         break;
-      // this is the v5 of the configuration configuration, apply it if the size is right
+      // this is the v5 of the configuration configuration
       case 5:
-        if (confSize == sizeof(ConfigurationV5)) {
-          copyConfigurationFunction = &copyConfigurationV5;
-        }
+        copyConfigurationFunction = &copyConfigurationV5;
         break;
-      // this is the v6 of the configuration configuration, apply it if the size is right
+      // this is the v6 of the configuration configuration
       case 6:
-        if (confSize == sizeof(ConfigurationV6)) {
-          copyConfigurationFunction = &copyConfigurationV6;
-        }
+        copyConfigurationFunction = &copyConfigurationV6;
         break;
-      // this is the v7 of the configuration configuration, apply it if the size is right
+      // this is the v7 of the configuration configuration
       case 7:
-        if (confSize == sizeof(ConfigurationV7)) {
-          copyConfigurationFunction = &copyConfigurationV7;
-        }
+        copyConfigurationFunction = &copyConfigurationV7;
         break;
-      // this is the v8 of the configuration configuration, apply it if the size is right
+      // this is the v8 of the configuration configuration
       case 8:
-        if (confSize == sizeof(ConfigurationV8)) {
-          copyConfigurationFunction = &copyConfigurationV8;
-        }
+        copyConfigurationFunction = &copyConfigurationV8;
         break;
-      // this is the v9 of the configuration configuration, apply it if the size is right
+      // this is the v9 of the configuration configuration
       case 9:
-        if (confSize == sizeof(ConfigurationV9)) {
-          copyConfigurationFunction = &copyConfigurationV9;
-        }
+        copyConfigurationFunction = &copyConfigurationV9;
         break;
-      // this is the v10 of the configuration configuration, apply it if the size is right
+      // this is the v10 of the configuration configuration
       case 10:
-        if (confSize == sizeof(ConfigurationV10)) {
-          copyConfigurationFunction = &copyConfigurationV10;
-        }
+        copyConfigurationFunction = &copyConfigurationV10;
         break;
-      // this is the v11 of the configuration configuration, apply it if the size is right
+      // this is the v11 of the configuration configuration
       case 11:
-        if (confSize == sizeof(ConfigurationV11)) {
-          copyConfigurationFunction = &copyConfigurationV11;
-        }
+        copyConfigurationFunction = &copyConfigurationV11;
         break;
-      // this is the v12 of the configuration configuration, apply it if the size is right
+      // this is the v12 of the configuration configuration
       case 12:
-        if (confSize == sizeof(ConfigurationV12)) {
-          copyConfigurationFunction = &copyConfigurationV12;
-        }
+        copyConfigurationFunction = &copyConfigurationV12;
         break;
-      // this is the v13 of the configuration configuration, apply it if the size is right
+      // this is the v13 of the configuration configuration
       case 13:
-        if (confSize == sizeof(ConfigurationV13)) {
-          copyConfigurationFunction = &copyConfigurationV13;
-        }
+        copyConfigurationFunction = &copyConfigurationV13;
         break;
-      // this is the v14 of the configuration configuration, apply it if the size is right
+      // this is the v14 of the configuration configuration
       case 14:
-        if (confSize == sizeof(ConfigurationV14)) {
-          copyConfigurationFunction = &copyConfigurationV14;
-        }
+        copyConfigurationFunction = &copyConfigurationV14;
         break;
-      // this is the v15 of the configuration configuration, apply it if the size is right
+      // this is the v15 of the configuration configuration
       case 15:
-        if (confSize == sizeof(ConfigurationV15)) {
-          copyConfigurationFunction = &copyConfigurationV15;
-        }
+        copyConfigurationFunction = &copyConfigurationV15;
         break;
-      // this is the v16 of the configuration configuration, apply it if the size is right
+      // this is the v16 of the configuration configuration
       case 16:
-        if (confSize == sizeof(ConfigurationV16)) {
-          copyConfigurationFunction = &copyConfigurationV16;
-        }
+        copyConfigurationFunction = &copyConfigurationV16;
         break;
-      // this is the v17 of the configuration configuration, apply it if the size is right
+      // this is the v17 of the configuration configuration
       case 17:
-        if (confSize == sizeof(ConfigurationV17)) {
-          copyConfigurationFunction = &copyConfigurationV17;
-        }
+        copyConfigurationFunction = &copyConfigurationV17;
         break;
-      // this is the v18 of the configuration configuration, apply it if the size is right
-      case 18:
-        if (confSize == sizeof(Configuration)) {
-          memcpy(&config, buff2, confSize);
-          result = true;
-        }
+      // this is the current version of the configuration
+      case SETTINGS_VERSION:
+        memcpy(&config, buff2, confSize);
+        result = true;
         break;
       default:
         result = false;

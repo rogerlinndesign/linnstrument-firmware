@@ -346,3 +346,90 @@ TEST(upgrade_refuses_a_size_that_does_not_match_the_version) {
   CHECK_EQ(config.preset[5].global.removedNotes[0], 0x00f);
   CHECK_EQ(Device.version, 18);
 }
+
+// the layout each settings version stores, so that no release reads settings stored in one layout
+// as if they were another. A failure from a changed field, type, packing or array constant needs a
+// new SETTINGS_VERSION, its snapshot structs and conversion and upgrade_from_vN first, then these
+// numbers (CLAUDE.md, "Settings and persistence", steps 1 to 9); a rename or a reworded line that
+// leaves the layout as it was needs only the new hash. The structs are compared as written, from
+// their header on, comments, spacing and member function declarations left out, which catches a
+// field added where padding was; the constants and the desktop sizes catch the rest. The Due's own
+// sizes are checked as the firmware builds, in linnstrument-firmware.ino.
+static long long storedLayoutHash(const std::vector<const char*>& names) {
+  std::string path = __FILE__;
+  path = path.substr(0, path.rfind("tests/")) + "linnstrument-firmware.ino";
+  FILE* f = fopen(path.c_str(), "r");
+  if (!f) {
+    printf("    cannot read %s\n", path.c_str());
+    return 0;
+  }
+  std::string text;
+  char buffer[4096];
+  size_t n;
+  while ((n = fread(buffer, 1, sizeof(buffer), f)) > 0) text.append(buffer, n);
+  fclose(f);
+  unsigned long long hash = 1469598103934665603ULL;
+  for (const char* name : names) {
+    size_t at = text.find(std::string(name) + " {");
+    if (at == std::string::npos) {
+      printf("    no struct %s in %s\n", name, path.c_str());
+      return 0;
+    }
+    size_t line = text.rfind('\n', at) + 1, end = text.find("\n};", at);
+    std::string fields;
+    while (line < end) {
+      size_t next = text.find('\n', line);
+      std::string l = text.substr(line, next - line);
+      l = l.substr(0, l.find("//"));
+      // a member function's declaration, not a field sized by an expression or given an attribute
+      size_t paren = l.find('('), bracket = l.find('[');
+      bool function = paren != std::string::npos && l.find("__attribute__") == std::string::npos && (bracket == std::string::npos || paren < bracket);
+      if (!function)
+        for (char c : l) if (!isspace((unsigned char) c)) fields += c;
+      line = next + 1;
+    }
+    for (char c : fields) hash = (hash ^ (unsigned char) c) * 1099511628211ULL;
+  }
+  return (long long) hash;
+}
+
+TEST(settings_layouts_change_only_with_a_new_version) {
+  CHECK_EQ((int) SETTINGS_VERSION, 18);
+  CHECK_EQ(storedLayoutHash({ "CalibrationX", "CalibrationY", "SplitSettings", "DeviceSettings", "GlobalSettings", "PresetSettings", "Configuration" }), -1523433438577522319LL);
+  CHECK_EQ(MAXCOLS, 26);
+  CHECK_EQ(MAXROWS, 8);
+  CHECK_EQ(NUMSPLITS, 2);
+  CHECK_EQ(NUMPRESETS, 6);
+  CHECK_EQ(LED_PATTERNS, 3);
+  CHECK_EQ((int) sizeof(DeviceSettings), 2956);
+  CHECK_EQ((int) sizeof(GlobalSettings), 216);
+  CHECK_EQ((int) sizeof(SplitSettings), 116);
+  CHECK_EQ((int) sizeof(PresetSettings), 448);
+  CHECK_EQ((int) sizeof(Configuration), 12368);
+}
+
+// sequencer projects are stored and restored raw, with no conversion at all, so a new settings
+// version does nothing for them: their layout may not change
+TEST(sequencer_project_layout_never_changes) {
+  CHECK_EQ(storedLayoutHash({ "StepEvent", "StepData", "SequencerPattern", "StepSequencer", "SequencerProject" }), -3730055040076012822LL);
+  CHECK_EQ(MAX_SEQUENCERS, 2);
+  CHECK_EQ(MAX_SEQUENCER_PATTERNS, 4);
+  CHECK_EQ(MAX_SEQUENCER_STEPS, 32);
+  CHECK_EQ(MAX_SEQUENCER_STEP_EVENTS, 4);
+  CHECK_EQ(SEQ_DRUM_NOTES, 14);
+  CHECK_EQ((int) sizeof(SequencerProject), 6276);
+}
+
+// every older version has a size and a conversion that takes settings of that size, so that a
+// version raised without its conversion fails here rather than giving the defaults after an update
+TEST(every_older_settings_version_has_a_conversion) {
+  linn::reset();
+  for (int v = 1; v < SETTINGS_VERSION; ++v) {
+    int32_t size = configurationSize((byte) v);
+    std::vector<byte> blob(size > 0 ? size : 1, 0);
+    blob[0] = (byte) v;
+    Device.version = SETTINGS_VERSION;
+    CHECK_EQ(size > 0 && upgradeConfigurationSettings(size, blob.data()) ? v : 0, v);
+  }
+  linn::reset();
+}

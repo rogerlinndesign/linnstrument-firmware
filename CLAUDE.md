@@ -452,12 +452,14 @@ Rules that follow:
 All persistent state lives in the `Configuration` struct (device, global and
 per-split settings, presets, sequencer project), stored in the Due's flash via
 `DueFlashStorage` and exchanged with the updater over serial during upgrades.
-The layout is versioned by `Device.version` (currently 18). On upgrade the
-firmware receives the old blob and converts it through
-`upgradeConfigurationSettings()` in `ls_extstorage.ino`, which selects a
-converter by version number and then checks `confSize ==
-sizeof(ConfigurationVN)`. A size mismatch silently falls back to default
-settings, so every layout change must be done completely.
+The layout is versioned by `Device.version`, which `SETTINGS_VERSION` in
+`linnstrument-firmware.ino` sets (currently 18). On upgrade the firmware
+receives the old blob and converts it through `upgradeConfigurationSettings()`
+in `ls_extstorage.ino`, which checks it against the size `configurationSize()`
+gives its version and then selects a converter by version number. A size
+mismatch silently falls back to default settings, so every layout change must
+be done completely. The Virtual LinnStrument converts a saved flash of an
+older version the same way when it starts.
 
 Changing any field of `DeviceSettings`, `GlobalSettings`, `SplitSettings` or
 `PresetSettings` (adding, removing, reordering, retyping) means, in
@@ -477,18 +479,33 @@ Changing any field of `DeviceSettings`, `GlobalSettings`, `SplitSettings` or
    writes into the live struct field by field, and give it a default in
    `initializeDeviceSettings()` or `initializePresetSettings()` in
    `ls_settings.ino` as well.
-5. In `upgradeConfigurationSettings()`, make `case 18` use
-   `sizeof(ConfigurationV18)` and `copyConfigurationV18`, and add `case 19`
-   with the plain `memcpy` the newest version gets.
-6. Set `Device.version = 19` in `initializeDeviceSettings()`.
+5. Add `case 18: return sizeof(ConfigurationV18);` to `configurationSize()`,
+   and a `case 18` choosing `copyConfigurationV18` to
+   `upgradeConfigurationSettings()`. Their `SETTINGS_VERSION` cases, the plain
+   `memcpy` the newest version gets, then stand for 19.
+6. Raise `SETTINGS_VERSION` to 19 in `linnstrument-firmware.ino`, which
+   `initializeDeviceSettings()` writes to `Device.version`.
 7. If the setting should be reachable over MIDI, add the NRPN in `ls_midi.ino`
    and document it in `midi.md`.
 8. Add `upgrade_from_v18` to `tests/test_upgrade.cpp`, which already upgrades
    a blob of every earlier layout and checks that planted values arrive, and
    give it a mutation line.
+9. Update `settings_layouts_change_only_with_a_new_version` in the same file:
+   the version, the hash its failing check prints (signed, paste it as it
+   is), the constants and the sizes, and the Due's size of `Configuration` in
+   the `static_assert` in `linnstrument-firmware.ino`, which the firmware
+   build checks (read the new size from a build error by declaring
+   `char (*size)[sizeof(Configuration)] = 1;` for a moment). These fail on
+   any change to the fields of a stored struct, so that no release ships a
+   layout change without a new version and its conversion, and
+   `every_older_settings_version_has_a_conversion` fails while step 5 is
+   missing. A struct added inside a stored one goes into the test's list of
+   names. Never only update the numbers to make the tests pass. Sequencer
+   projects have no conversion, so `sequencer_project_layout_never_changes`
+   is not fixed by a new version: their layout may not change at all.
 
 Commit 1f8858f (low row transpose) is a complete example of steps 1 to 6,
-and steps 7 and 8 came later.
+and steps 7 to 9 came later.
 
 Sequencer projects (`SequencerProject`, `StepData`, `StepEvent`) have no
 migration at all: they are restored raw and rejected when their size changed,

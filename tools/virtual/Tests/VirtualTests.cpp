@@ -2119,9 +2119,25 @@ void a_boot_flash_of_another_layout_gives_its_settings_converted() {
     nrpn(e, 19, range);
     return e.currentFlash();
   };
-  auto wanted = flashWith(24);
+  // wanted's split a sequencer, which a project put back mustn't stop as the conversion starts
+  e.stop();
+  e.bootFlash.clear();
+  e.start(128);
+  nrpn(e, 19, 24);
+  nrpn(e, 35, 4);
+  auto wanted = e.currentFlash();
   auto other = flashWith(5);
   CHECK(e.firmware().bendRange() == 5);
+  // a project of its own in the third slot, which the conversion keeps as the Updater does
+  int drum = e.firmware().drumNote(0, 0) == 61 ? 62 : 61;
+  e.onFirmware([drum](firmware::Instance& i) {
+    i.setDrumNote(0, 0, drum);
+    i.saveSequencerProject(3);
+  });
+  CHECK(waitFor([&e, drum] { return e.firmware().drumNote(0, 0) == drum; }));
+  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  auto third = e.firmware().storedProject(3);
+  other = e.currentFlash();
   size_t size = e.firmware().settingsSize(), offset = e.firmware().settingsOffset();
   size_t moved = offset + sizeof(unsigned long) + 2 * size;
   CHECK(moved + sizeof(unsigned long) + 2 * size <= other.size());
@@ -2132,10 +2148,16 @@ void a_boot_flash_of_another_layout_gives_its_settings_converted() {
   std::copy(from, from + (long) size, other.begin() + (long) (moved + sizeof(unsigned long)));
   e.stop();
   e.setBootFlash(other, size, moved);
+  // set while the engine's thread is stopped, which calls it, and taken away again only then
+  auto stops = std::make_shared<std::atomic<int>>(0);
+  e.onMidiOut = [stops](const juce::MidiMessage& m) { if (m.getRawDataSize() == 1 && m.getRawData()[0] == 0xFC) ++*stops; };
   e.start(128);
   // with nothing a fresh flash is given after
   std::this_thread::sleep_for(std::chrono::milliseconds(200));
   CHECK(e.firmware().bendRange() == 24);
+  CHECK(e.firmware().nrpn(35) == 4);
+  CHECK(e.firmware().storedProject(3) == third);
+  CHECK(stops->load() <= 1);
   CHECK(e.currentFlash().size() == firmware::flashSize());
   // kept since in this firmware's layout
   nrpn(e, 19, 12);
@@ -2147,11 +2169,142 @@ void a_boot_flash_of_another_layout_gives_its_settings_converted() {
   e.setBootFlash(other, size + 1, moved);
   e.start(128);
   CHECK(e.firmware().bendRange() == 48);
+  // its projects put back all the same, and kept in the flash the host saves
+  CHECK(e.firmware().storedProject(3) == third);
+  CHECK(!e.currentFlash().empty());
   e.onFreshFlash = nullptr;
   e.stop();
+  e.onMidiOut = nullptr;
   e.bootFlash.clear();
   e.virtualPorts = true;
   e.flashInFile = true;
+  e.start(128);
+}
+
+// a flash file saved by the firmware before its settings went to version 18 (1453647^, the left
+// split's bend range set to 24) boots with them converted as after an update and its projects put
+// back by number, then as it is; with the marker on its first copy too, and when a build of this
+// layout from before the conversion had booted that copy as it was and stored a second one after
+// it; one whose version no firmware wrote, or a zeroed one, boots at the defaults, the file kept
+// beside them, every time, and only valid projects put back
+void a_flash_file_of_another_version_gives_its_settings_converted() {
+  auto& e = engine();
+  juce::MemoryBlock block;
+  {
+    juce::FileInputStream file(juce::File(TESTS_FOLDER).getChildFile("flash-128-v17.bin.gz"));
+    juce::GZIPDecompressorInputStream unzipped(&file, false, juce::GZIPDecompressorInputStream::gzipFormat);
+    unzipped.readIntoMemoryBlock(block);
+  }
+  std::vector<uint8_t> older((const uint8_t*) block.getData(), (const uint8_t*) block.getData() + block.getSize());
+  CHECK(older.size() == firmware::flashSize());
+  if (older.size() != firmware::flashSize()) return;
+  size_t projects = 4, settings = e.firmware().settingsOffset(), first = settings + sizeof(unsigned long);
+  juce::File file = e.flashFolder.getChildFile("flash-128.bin");
+  auto keptCopies = [&file] { return file.getParentDirectory().findChildFiles(juce::File::findFiles, false, "flash-128.bin*.unreadable"); };
+  auto bootFrom = [&e, &file, &keptCopies](const std::vector<uint8_t>& image) {
+    e.stop();
+    for (auto& kept : keptCopies()) kept.deleteFile();
+    file.getParentDirectory().createDirectory();
+    file.replaceWithData(image.data(), image.size());
+    e.start(128);
+  };
+  bootFrom(older);
+  CHECK(e.firmware().settingsVersion() == 18);
+  CHECK(e.firmware().bendRangeOf(0) == 24);
+  CHECK(keptCopies().isEmpty());
+  // a project of its own in the third slot, its projects moved into the older file
+  int drum = e.firmware().drumNote(0, 0) == 61 ? 62 : 61;
+  e.onFirmware([drum](firmware::Instance& i) {
+    i.setDrumNote(0, 0, drum);
+    i.saveSequencerProject(3);
+  });
+  CHECK(waitFor([&e, drum] { return e.firmware().drumNote(0, 0) == drum; }));
+  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  auto third = e.firmware().storedProject(3);
+  auto donor = e.currentFlash();
+  std::vector<uint8_t> withProject = older;
+  std::copy(donor.begin() + (long) projects, donor.begin() + (long) settings, withProject.begin() + (long) projects);
+  bootFrom(withProject);
+  CHECK(e.firmware().bendRangeOf(0) == 24);
+  CHECK(e.firmware().storedProject(3) == third);
+  // saved in this firmware's layout, which boots as it is
+  e.stop();
+  juce::MemoryBlock saved;
+  file.loadFileAsData(saved);
+  CHECK(e.firmware().storedSettings(std::vector<uint8_t>((const uint8_t*) saved.getData(), (const uint8_t*) saved.getData() + saved.getSize())).empty());
+  e.start(128);
+  CHECK(e.firmware().bendRangeOf(0) == 24);
+  // the version 17 copy first, the marker on it
+  auto copy17 = e.firmware().storedSettings(withProject);
+  CHECK(!copy17.empty() && copy17[0] == 17);
+  std::vector<uint8_t> markedFirst = withProject;
+  std::copy(copy17.begin(), copy17.end(), markedFirst.begin() + (long) first);
+  markedFirst[settings] = 0;
+  bootFrom(markedFirst);
+  CHECK(e.firmware().bendRangeOf(0) == 24);
+  // then a version 18 build's copy after it, its first bytes read as they were and still marked 17,
+  // at the size version 18's settings have whatever this firmware's are
+  const size_t size18 = 12368;
+  std::vector<uint8_t> storedOver = markedFirst;
+  std::copy(markedFirst.begin() + (long) first, markedFirst.begin() + (long) (first + size18), storedOver.begin() + (long) (first + size18));
+  storedOver[settings] = 1;
+  bootFrom(storedOver);
+  CHECK(e.firmware().bendRangeOf(0) == 24);
+  CHECK(keptCopies().isEmpty());
+  // the first copy of the settings, the one the marker picks, of a version no firmware wrote
+  std::vector<uint8_t> unknown = withProject;
+  unknown[settings] = 0;
+  unknown[first] = 178;
+  bootFrom(unknown);
+  CHECK(e.firmware().settingsVersion() == 18);
+  CHECK(e.firmware().bendRangeOf(0) == 2);
+  CHECK(e.firmware().storedProject(3) == third);
+  auto kept = keptCopies();
+  juce::MemoryBlock left;
+  if (kept.size() == 1) kept[0].loadFileAsData(left);
+  CHECK(kept.size() == 1 && left.getSize() == unknown.size() && std::memcmp(left.getData(), unknown.data(), unknown.size()) == 0);
+  // the next unreadable one kept beside it, not over it
+  e.stop();
+  file.replaceWithData(unknown.data(), unknown.size());
+  e.start(128);
+  CHECK(keptCopies().size() == 2);
+  // saved with what the first start sends, so that a start from that file alone plays it
+  e.stop();
+  file.replaceWithData(unknown.data(), unknown.size());
+  e.onFreshFlash = [&e] { configureMpe(e); };
+  // as the app saves, with the settings as they play
+  e.saveLive = true;
+  e.start(128);
+  juce::MemoryBlock justSaved;
+  file.loadFileAsData(justSaved);
+  e.stop();
+  e.saveLive = false;
+  e.onFreshFlash = nullptr;
+  file.replaceWithData(justSaved.getData(), justSaved.getSize());
+  e.start(128);
+  CHECK(e.firmware().bendRangeOf(0) == 48);
+  for (auto& copy : keptCopies()) copy.deleteFile();
+  // every byte zero: no settings to read, and projects that would play at no tempo left out
+  std::vector<uint8_t> zeroed(older.size(), 0);
+  bootFrom(zeroed);
+  CHECK(e.firmware().settingsVersion() == 18);
+  bool valid = true;
+  for (int slot = 0; slot < 16; ++slot) valid = valid && e.firmware().sequencerProjectValid(e.firmware().storedProject(slot));
+  CHECK(valid);
+  // replaced at once with the defaults, so that the next start keeps no other copy
+  e.stop();
+  e.start(128);
+  CHECK(keptCopies().size() == 1);
+  // erased, every byte 255, and erased but for a projects marker, whose indexes point past the flash
+  std::vector<uint8_t> erased(older.size(), 255);
+  bootFrom(erased);
+  CHECK(e.firmware().settingsVersion() == 18);
+  erased[projects] = 0;
+  bootFrom(erased);
+  CHECK(e.firmware().settingsVersion() == 18);
+  e.stop();
+  for (auto& copy : keptCopies()) copy.deleteFile();
+  file.deleteFile();
   e.start(128);
 }
 
@@ -2772,6 +2925,7 @@ Suite bridge("Firmware bridge", {
   { "a_flash_file_saved_live_keeps_the_settings_the_firmware_hasnt_stored", a_flash_file_saved_live_keeps_the_settings_the_firmware_hasnt_stored },
   { "the_bridge_goes_back_to_midi_from_update_and_user_firmware_mode", the_bridge_goes_back_to_midi_from_update_and_user_firmware_mode },
   { "a_boot_flash_of_another_layout_gives_its_settings_converted", a_boot_flash_of_another_layout_gives_its_settings_converted },
+  { "a_flash_file_of_another_version_gives_its_settings_converted", a_flash_file_of_another_version_gives_its_settings_converted },
   { "a_flash_kept_in_memory_is_whole_and_prompt_while_the_engine_starts_and_stops", a_flash_kept_in_memory_is_whole_and_prompt_while_the_engine_starts_and_stops },
 });
 

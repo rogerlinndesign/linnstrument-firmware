@@ -55,24 +55,46 @@ void Engine::start(int wantedModel) {
       settings.assign(from, from + (long) size);
     }
   }
-  else if (file.existsAsFile() && (size_t) file.getSize() == firmware::flashSize()) {
+  std::vector<uint8_t> older;
+  if (!settings.empty()) older = bootFlash;
+  if (flashInFile && file.existsAsFile() && (size_t) file.getSize() == firmware::flashSize()) {
     juce::MemoryBlock block;
     file.loadFileAsData(block);
     image.assign((const uint8_t*) block.getData(), (const uint8_t*) block.getData() + block.getSize());
+    // settings saved by a firmware of another version, which this one converts as it does those
+    // the Updater sends back after an update, booted fresh as after a flash
+    settings = instance->storedSettings(image);
+    if (!settings.empty()) {
+      older = std::move(image);
+      image.clear();
+    }
   }
   instance->boot(model, image, [this](const uint8_t* data, size_t length) { serialSink(data, length); });
   columns = instance->columns();
   booted = true;
   bootedFrom = image;
   lastSavedFlash = instance->flashImage();
+  // the projects first, while the defaults play no sequencer that each store would stop
+  if (!older.empty()) instance->restoreProjects(older);
   bool upgraded = !settings.empty() && instance->upgradeSettings(settings);
+  // settings the firmware can't read left at its defaults, as the instrument is, and kept beside
+  // them as the Updater keeps its copy
+  if (!older.empty() && !upgraded && flashInFile) file.copyFileTo(file.getSiblingFile(file.getFileName() + ".unreadable").getNonexistentSibling());
   // after the boot's image is taken, so that the stop saves these settings
   if (image.empty() && !upgraded && onFreshFlash) onFreshFlash();
-  // read before anything else can come in, so that a fresh flash is one with only these
+  // the file replaced at once, so that the next start never converts or keeps it again, with what a
+  // fresh flash was sent first
+  if (!older.empty() && flashInFile) {
+    for (int i = 0; i < 100000 && instance->midiInPending(); ++i) instance->loopOnce();
+    lastSavedFlash.clear();
+    saveFlash();
+  }
+  // read before anything else can come in, so that a fresh flash is one with only these, unless it
+  // has projects put back
   freshLive.clear();
   if (image.empty() && !upgraded && !flashInFile) {
     for (int i = 0; i < 100000 && instance->midiInPending(); ++i) instance->loopOnce();
-    freshLive = instance->liveFlashImage();
+    if (older.empty()) freshLive = instance->liveFlashImage();
   }
   // here, not in run(), which a stop right after this start could otherwise undo
   finishing = false;
