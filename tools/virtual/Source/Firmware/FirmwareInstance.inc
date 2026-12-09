@@ -166,6 +166,25 @@ public:
     main = Global.mainNotes[set];
     accent = Global.accentNotes[set];
   }
+  int padNote(int col, int row) override {
+    if (col < 1 || col >= NUMCOLS || row < 0 || row >= NUMROWS || userFirmwareActive) return -1;
+    byte split = getSplitOf(col);
+    // as handleNewTouch() plays none: CC faders, strumming, and a low row given a mode
+    if (Split[split].ccFaders || isStrummingSplit(split)) return -1;
+    if (row == 0 && Split[split].lowRowMode != lowRowNormal && !Split[split].sequencer) return -1;
+    if (getNoteNumber(split, col, row) == 255) return -1;
+    short note = transposedNote(split, col, row);
+    return note < 0 || note > 127 ? -1 : note;
+  }
+  int padLight(int col, int row) override {
+    if (col < 1 || col >= NUMCOLS || row < 0 || row >= NUMROWS || userFirmwareActive || customLedPatternActive) return 0;
+    byte split = getSplitOf(col);
+    // as paintNormalDisplayCell() colours it, the accent over the main
+    byte octaveNote = abs((getNoteNumber(split, col, row) + Split[split].transposeOctave) % 12);
+    if (Global.accentNotes[Global.activeNotes] & (1 << octaveNote)) return 2;
+    if (Global.mainNotes[Global.activeNotes] & (1 << octaveNote)) return 1;
+    return 0;
+  }
   bool serialMode() override { return Device.serialMode; }
   void backToMidi() override {
     if (userFirmwareActive) changeUserFirmwareMode(false);

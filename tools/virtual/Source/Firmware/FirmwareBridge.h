@@ -73,6 +73,13 @@ public:
   // which pitches note light set 0 to 11 lights in main and in accent colours, a bit each from C,
   // the sets that Scale Select picks from
   virtual void noteLights(int set, int& main, int& accent) = 0;
+  // the note a pad plays, with its split's octave, transpose and scale rows, or -1 where it plays
+  // none: the control column, a low row given a mode, a split of CC faders or strumming, User
+  // Firmware Mode, or past the range of MIDI notes
+  virtual int padNote(int col, int row) = 0;
+  // which of the Note Lights colours a pad shows: 0 none, 1 the main, 2 the accent; meaningful only
+  // where padNote() gives a note, as the firmware paints other pads otherwise
+  virtual int padLight(int col, int row) = 0;
   virtual bool serialMode() = 0;
   // out of OS update (serial) mode and User Firmware Mode, back to playing over MIDI, as tapping
   // UPDATE OS and holding it again would; from the firmware's thread

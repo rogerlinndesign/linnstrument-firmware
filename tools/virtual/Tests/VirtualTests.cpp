@@ -349,6 +349,69 @@ void the_bridge_lights_only_the_chosen_steps_notes_in_notes_view() {
   CHECK(waitFor([&f] { return f.screen() != firmware::sequencerScreen; }));
 }
 
+// which Note Lights colour each pad shows, as the firmware paints it, the accent over the main
+void the_bridge_reads_each_pads_light() {
+  auto& e = engine();
+  auto& f = e.firmware();
+  // middle C in the accent, D in the main, C# in neither
+  CHECK(f.padLight(6, 5) == 2 && f.padLight(8, 5) == 1 && f.padLight(7, 5) == 0 && f.padLight(0, 5) == 0);
+  nrpn(e, 204, 1);
+  CHECK(waitFor([&f] { return f.padLight(7, 5) == 1; }));
+  nrpn(e, 204, 0);
+  nrpn(e, 217, 1);
+  CHECK(waitFor([&f] { return f.padLight(8, 5) == 2; }));
+  nrpn(e, 217, 0);
+  // the lights' transpose moves the pads' notes with them, the pitch's leaves the lights
+  nrpn(e, 38, 8);
+  CHECK(waitFor([&f] { return f.padNote(7, 5) == 60 && f.padLight(7, 5) == 2 && f.padLight(6, 5) == 1; }));
+  nrpn(e, 38, 7);
+  nrpn(e, 37, 8);
+  CHECK(waitFor([&f] { return f.padNote(6, 5) == 61; }) && f.padLight(6, 5) == 2);
+  nrpn(e, 37, 7);
+  CHECK(waitFor([&f] { return f.padNote(6, 5) == 60 && f.padLight(8, 5) == 1; }));
+  // User Firmware Mode's lights are the computer's
+  nrpn(e, 245, 1);
+  CHECK(waitFor([&f] { return f.padLight(8, 5) == 0; }));
+  nrpn(e, 245, 0);
+  CHECK(waitFor([&f] { return f.padLight(8, 5) == 1; }));
+}
+
+// the note each pad plays: middle C in column 6 of row 5 on a 128, a semitone up the row and a
+// fourth up the next, moved by the split's octave and transpose, and none in the control column
+void the_bridge_reads_each_pads_note() {
+  auto& e = engine();
+  auto& f = e.firmware();
+  CHECK(f.padNote(6, 5) == 60);
+  CHECK(f.padNote(7, 5) == 61);
+  CHECK(f.padNote(6, 6) == 65);
+  CHECK(f.padNote(0, 5) == -1);
+  nrpn(e, 36, 6);
+  nrpn(e, 37, 9);
+  CHECK(waitFor([&f] { return f.padNote(6, 5) == 74; }));
+  nrpn(e, 36, 5);
+  nrpn(e, 37, 7);
+  CHECK(waitFor([&f] { return f.padNote(6, 5) == 60; }));
+  // none where a touch plays no note: the low row given a mode, a split of CC faders
+  int lowRow = f.padNote(6, 0);
+  CHECK(lowRow >= 0);
+  nrpn(e, 34, 5);
+  CHECK(waitFor([&f] { return f.padNote(6, 0) == -1; }));
+  CHECK(f.padNote(6, 1) >= 0);
+  nrpn(e, 34, 0);
+  CHECK(waitFor([&f, lowRow] { return f.padNote(6, 0) == lowRow; }));
+  nrpn(e, 35, 2);
+  CHECK(waitFor([&f] { return f.padNote(6, 5) == -1; }));
+  nrpn(e, 35, 0);
+  CHECK(waitFor([&f] { return f.padNote(6, 5) == 60; }));
+  // strumming, which only a split does
+  nrpn(e, 200, 1);
+  nrpn(e, 35, 3);
+  CHECK(waitFor([&f] { return f.padNote(6, 5) == -1; }));
+  nrpn(e, 35, 0);
+  nrpn(e, 200, 0);
+  CHECK(waitFor([&f] { return f.padNote(6, 5) == 60; }));
+}
+
 // a note light set's pitches as the firmware keeps them: C# of the active set, whichever it is,
 // turned on over NRPN 204, or off where it already was, changes that one bit of that set alone,
 // and is turned back
@@ -2673,6 +2736,8 @@ Suite bridge("Firmware bridge", {
   { "the_bridge_reads_a_splits_cc_faders", the_bridge_reads_a_splits_cc_faders },
   { "the_bridge_reads_whether_scale_select_shows", the_bridge_reads_whether_scale_select_shows },
   { "the_bridge_reads_a_note_light_set", the_bridge_reads_a_note_light_set },
+  { "the_bridge_reads_each_pads_note", the_bridge_reads_each_pads_note },
+  { "the_bridge_reads_each_pads_light", the_bridge_reads_each_pads_light },
   { "the_bridge_lights_only_the_chosen_steps_notes_in_notes_view", the_bridge_lights_only_the_chosen_steps_notes_in_notes_view },
   { "the_bridge_times_a_hold_as_the_firmware_does", the_bridge_times_a_hold_as_the_firmware_does },
   { "the_engine_sets_the_bend_range_as_its_screen_does", the_engine_sets_the_bend_range_as_its_screen_does },
