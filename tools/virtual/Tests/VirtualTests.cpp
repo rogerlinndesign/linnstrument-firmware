@@ -2327,6 +2327,27 @@ void a_touch_lands_on_the_pad_under_it() {
   }
 }
 
+// what a window onto the pads draws in front of them, labels over a pad, under a finger on it
+struct Fronted : Surface {
+  using Surface::Surface;
+  void paintInFront(juce::Graphics& g) override {
+    g.setColour(juce::Colours::white);
+    g.fillRect(padBounds(5, 3));
+  }
+};
+
+void a_fingertip_shows_over_what_is_drawn_in_front_of_the_pads() {
+  Fronted surface { engine() };
+  surface.setBounds(0, 0, 1000, 400);
+  auto centre = surface.padBounds(5, 3).getCentre().toInt();
+  engine().press(5, 3, 0.5f, 0.5f, 900);
+  CHECK(waitFor([] { Engine::TouchView t; return engine().touchAt(5, 3, t); }));
+  auto shot = surface.createComponentSnapshot(surface.getLocalBounds());
+  CHECK(shot.getPixelAt(centre.x, centre.y).getPerceivedBrightness() < 0.5f);
+  engine().release(5, 3);
+  CHECK(waitFor([] { Engine::TouchView t; return !engine().touchAt(5, 3, t); }));
+}
+
 // the front panel's printed headings: on each model every settings column under one heading above
 // and below, and on a 200 the sequencer's columns under one more and its slider rows under one
 // right of them; each in the panel's room and over neither a pad nor a switch, the nameplate moved
@@ -2756,6 +2777,7 @@ Suite bridge("Firmware bridge", {
 
 Suite surface("The surface", {
   { "a_touch_lands_on_the_pad_under_it", a_touch_lands_on_the_pad_under_it },
+  { "a_fingertip_shows_over_what_is_drawn_in_front_of_the_pads", a_fingertip_shows_over_what_is_drawn_in_front_of_the_pads },
   { "the_headings_print_over_the_settings_columns", the_headings_print_over_the_settings_columns },
   { "the_window_keeps_its_model_and_headings_between_launches", the_window_keeps_its_model_and_headings_between_launches },
   { "an_idle_surface_isnt_repainted", an_idle_surface_isnt_repainted },

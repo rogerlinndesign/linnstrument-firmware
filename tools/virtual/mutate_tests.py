@@ -70,6 +70,7 @@ M = [
  ('Firmware/FirmwareInstance.inc', '      switchSerialMode(false);\n      storeSettings();\n    }\n    updateDisplay();', '      storeSettings();\n    }\n    updateDisplay();', 'back_to_midi'),
  ('Engine.cpp', '  std::vector<uint8_t> image = saveLive ? instance->liveFlashImage() : instance->flashImage();', '  std::vector<uint8_t> image = instance->flashImage();', 'flash_file_saved_live'),
  ('Engine.cpp', '    if (++scansRun % 2000 == 0 || wanted) saveFlash();', '    if (++scansRun % 2000 == 0) saveFlash();', 'flash_file_saved_live'),
+ ('Surface.cpp', '  paintInFront(g);\n  paintFingertips(g);\n', '  paintFingertips(g);\n  paintInFront(g);\n', 'a_fingertip_shows_over'),
  ('Firmware/FirmwareInstance.inc', '        performSwitchAssignmentOff(sw, assignment, split);\n', '', 'the_bridge_releases_a_latch'),
  ('Firmware/FirmwareInstance.inc', 'for (byte sw = 0; sw <= SWITCH_FOOT_B; ++sw)', 'for (byte sw = 0; sw < SWITCH_FOOT_B; ++sw)', 'the_bridge_releases_a_latch'),
  ('Firmware/FirmwareInstance.inc', '        changeSwitchState(sw, assignment, split, false);\n', '', 'the_bridge_releases_a_latch'),

@@ -169,6 +169,7 @@ private:
   juce::Colour ledColour(int color) const { return ledColourFor(color); }
   void paintCase(juce::Graphics& g);
   void paintPads(juce::Graphics& g);
+  void paintFingertips(juce::Graphics& g);
   void paintBrand(juce::Graphics& g);
   void paintHeadings(juce::Graphics& g);
 

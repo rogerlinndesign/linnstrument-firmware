@@ -151,6 +151,35 @@ void Surface::paint(juce::Graphics& g) {
   paintBehind(g);
   paintPads(g);
   paintInFront(g);
+  paintFingertips(g);
+}
+
+// each touch's fingertip, over everything drawn on the pads, within the dark face as the pads are
+void Surface::paintFingertips(juce::Graphics& g) {
+  float radius = padCorner();
+  for (int col = 0; col < columns; ++col) {
+    juce::Graphics::ScopedSaveState state(g);
+    if (col > 0 && dark) {
+      juce::Path face;
+      face.addRoundedRectangle(padsArea.expanded(gap * 0.45f), padSize * 0.07f);
+      g.reduceClipRegion(face);
+    }
+    for (int row = 0; row < 8; ++row) {
+      auto pad = padBounds(col, row);
+      Engine::TouchView touch;
+      if (pad.isEmpty() || (col > 0 && hidden && hidden(col, row)) || !engine.touchAt(col, row, touch)) continue;
+      float rounding = col == 0 ? switchCorner() : radius;
+      g.setColour(juce::Colour(0x99000000));
+      g.drawRoundedRectangle(pad.reduced(2.0f), rounding * 0.8f, 2.0f);
+      // the fingertip, flattening as it presses harder
+      float r = padSize * (0.11f + 0.16f * touch.pressure);
+      float cx = pad.getX() + touch.xFraction * pad.getWidth(), cy = pad.getBottom() - touch.yFraction * pad.getHeight();
+      juce::ColourGradient tip(juce::Colour(0xbf000000), cx, cy, juce::Colour(0x00000000), cx + r, cy, true);
+      tip.addColour(0.6, juce::Colour(0x8c000000));
+      g.setGradientFill(tip);
+      g.fillEllipse(cx - r, cy - r, 2 * r, 2 * r);
+    }
+  }
 }
 
 void Surface::paintBehind(juce::Graphics& g) {
@@ -387,18 +416,6 @@ void Surface::paintPads(juce::Graphics& g) {
         g.drawRoundedRectangle(pad.reduced(0.5f), rounding, 1.0f);
       }
 
-      Engine::TouchView touch;
-      if (engine.touchAt(col, row, touch)) {
-        g.setColour(juce::Colour(0x99000000));
-        g.drawRoundedRectangle(pad.reduced(2.0f), rounding * 0.8f, 2.0f);
-        // the fingertip, flattening as it presses harder
-        float r = padSize * (0.11f + 0.16f * touch.pressure);
-        float cx = pad.getX() + touch.xFraction * pad.getWidth(), cy = pad.getBottom() - touch.yFraction * pad.getHeight();
-        juce::ColourGradient tip(juce::Colour(0xbf000000), cx, cy, juce::Colour(0x00000000), cx + r, cy, true);
-        tip.addColour(0.6, juce::Colour(0x8c000000));
-        g.setGradientFill(tip);
-        g.fillEllipse(cx - r, cy - r, 2 * r, 2 * r);
-      }
     }
   }
   // each fader's value marked where it ends, the pad's height, from a pad of its row that shows
