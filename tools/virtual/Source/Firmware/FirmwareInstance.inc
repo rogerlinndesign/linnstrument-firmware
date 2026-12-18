@@ -378,6 +378,7 @@ public:
     updateDisplay();
   }
   void liftSensorLimits(bool lifted) override { sensorLimitsLifted = lifted; }
+  void liftMidiNoteGaps(bool lifted) override { midiNoteGapsLifted = lifted; }
   SplitMidi splitMidi(int split) override {
     SplitMidi read;
     if (!validSplit(split)) return read;

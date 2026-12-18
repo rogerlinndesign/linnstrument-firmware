@@ -140,6 +140,9 @@ public:
   // of a rectangle, the settings switches while notes are held and the pitch of light touches
   // sharing a column (sensorLimitsLifted in linnstrument-firmware.ino)
   virtual void liftSensorLimits(bool lifted) = 0;
+  // skips the 2 ms the firmware waits around each note on and note off to protect the receivers of
+  // the instrument's own USB and DIN ports, which a desktop build doesn't have (midiNoteGapsLifted)
+  virtual void liftMidiNoteGaps(bool lifted) = 0;
   // the channels, 1 to 16, that a note sent in on lights every pad of in a split: the one it takes
   // notes on, or each row's channel in channel per row, where the channel picks the row
   virtual std::vector<int> noteChannels(int split) = 0;

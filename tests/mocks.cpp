@@ -123,6 +123,7 @@ void reset(byte model) {
   LINNMODEL = model;
   NUMCOLS = model == 200 ? 26 : 17;
   sensorLimitsLifted = false;
+  midiNoteGapsLifted = false;
   NUMROWS = 8;
   initializeSensors();
   initializeCalibration();

@@ -2404,7 +2404,7 @@ void handlePendingMidi(unsigned long now) {
 
       // always insert a 1 ms delay around MIDI note on and note off boundaries
       unsigned long additionalInterval = 0;
-      if (inMsgIndex == 1 &&
+      if (inMsgIndex == 1 && !midiNoteGapsLifted &&
           (lastType == MIDINoteOn ||
            nextByte == MIDINoteOff || lastType == MIDINoteOff)) {
         additionalInterval = 2000;

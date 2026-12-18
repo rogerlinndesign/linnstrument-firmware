@@ -1910,6 +1910,38 @@ void lifted_sensor_limits_let_a_fourth_touch_into_a_column() {
   e.firmware().liftSensorLimits(false);
 }
 
+// MIDI Through sends a note off and the next note on out back to back, as the arpeggiator and
+// the sequencer do on a step
+void lifted_midi_note_gaps_send_back_to_back_notes_together() {
+  auto& e = engine();
+  e.firmware().setNrpn(254, 1);
+  for (bool lifted : { false, true }) {
+    e.firmware().liftMidiNoteGaps(lifted);
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    e.takeMidiOut();
+    uint8_t in[] = { 0x90, 60, 100, 0x80, 60, 0, 0x90, 62, 100, 0x80, 62, 0 };
+    e.sendMidi(in, sizeof(in));
+    int notes = 0;
+    auto first = std::chrono::steady_clock::now();
+    auto third = first;
+    for (int i = 0; i < 400 && notes < 3; ++i) {
+      std::this_thread::sleep_for(std::chrono::microseconds(100));
+      for (auto& m : e.takeMidiOut()) {
+        if (m.size() != 3 || ((m[0] & 0xf0) != 0x90 && (m[0] & 0xf0) != 0x80)) continue;
+        if (++notes == 1) first = std::chrono::steady_clock::now();
+        if (notes == 3) third = std::chrono::steady_clock::now();
+      }
+    }
+    double spread = std::chrono::duration<double, std::milli>(third - first).count();
+    CHECK(notes >= 3);
+    CHECK(lifted ? spread < 3 : spread >= 3.8);
+  }
+  e.firmware().liftMidiNoteGaps(false);
+  e.firmware().setNrpn(254, 0);
+  std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  e.takeMidiOut();
+}
+
 void the_bridge_reports_the_tempo() {
   auto& e = engine();
   auto set = [&e](int bpm) {
@@ -2896,6 +2928,7 @@ Suite bridge("Firmware bridge", {
   { "the_bridge_releases_a_latch_switched_on", the_bridge_releases_a_latch_switched_on },
   { "the_bridge_reports_which_foot_switches_latch", the_bridge_reports_which_foot_switches_latch },
   { "lifted_sensor_limits_let_a_fourth_touch_into_a_column", lifted_sensor_limits_let_a_fourth_touch_into_a_column },
+  { "lifted_midi_note_gaps_send_back_to_back_notes_together", lifted_midi_note_gaps_send_back_to_back_notes_together },
   { "a_strike_sets_the_velocity_whatever_the_pressure", a_strike_sets_the_velocity_whatever_the_pressure },
   { "every_cell_strikes_alike", every_cell_strikes_alike },
   { "letting_go_lowers_the_pressure_before_the_note_ends", letting_go_lowers_the_pressure_before_the_note_ends },

@@ -252,3 +252,5 @@ sequencer_project_layout_never_changes	linnstrument-firmware.ino	#define SEQ_DRU
 sequencer_project_layout_never_changes	linnstrument-firmware.ino	  byte data[6];	  byte data[6];\n  byte added;
 every_older_settings_version_has_a_conversion	ls_extstorage.ino	    case 17: return sizeof(ConfigurationV17);\n	
 every_older_settings_version_has_a_conversion	ls_extstorage.ino	      case 17:\n        copyConfigurationFunction = &copyConfigurationV17;\n        break;\n	
+midi_note_ons_keep_a_gap_unless_lifted	ls_midi.ino	      if (inMsgIndex == 1 && !midiNoteGapsLifted &&	      if (inMsgIndex == 1 &&
+midi_note_ons_keep_a_gap_unless_lifted	ls_midi.ino	        additionalInterval = 2000;	        additionalInterval = 0;

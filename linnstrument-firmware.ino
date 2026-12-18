@@ -138,6 +138,14 @@ boolean sensorLimitsLifted = false;
 const boolean sensorLimitsLifted = false;
 #endif
 
+// the gaps around note on and note off messages protect the receivers of the instrument's own USB
+// and DIN ports, which a desktop build sending through its system's MIDI can skip
+#ifdef LINN_DESKTOP
+boolean midiNoteGapsLifted = false;
+#else
+const boolean midiNoteGapsLifted = false;
+#endif
+
 // Sequencer constants
 #define MAX_PROJECTS              16
 #define MAX_SEQUENCERS            2

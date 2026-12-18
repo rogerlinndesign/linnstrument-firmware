@@ -53,6 +53,37 @@ TEST(midi_messages_keep_their_order) {
   }
 }
 
+// the microseconds between the first and the second of two note ons leaving the queue
+static unsigned long noteOnSpacing() {
+  queueMidiMessage(MIDINoteOn, 60, 100, 0);
+  queueMidiMessage(MIDINoteOn, 64, 100, 0);
+  host::clearSerialOutput();
+  unsigned long first = 0;
+  for (int i = 0; i < 2000; ++i) {
+    host::advanceMicros(50);
+    unsigned long now = micros();
+    handlePendingMidi(now);
+    size_t sent = host::serialOutput().size();
+    if (first == 0 && sent >= 3) first = now;
+    if (first != 0 && sent >= 6) return now - first;
+  }
+  return 0;
+}
+
+TEST(midi_note_ons_keep_a_gap_unless_lifted) {
+  for (bool lifted : { false, true }) {
+    linn::reset();
+    midiNoteGapsLifted = lifted;
+    unsigned long spacing = noteOnSpacing();
+    if (lifted) {
+      CHECK(spacing > 0 && spacing < 1000);
+    }
+    else {
+      CHECK(spacing >= 2000 + midiMinimumInterval * 3);
+    }
+  }
+}
+
 // the queue holds 4095 bytes, 1023 messages of four; what does not fit is dropped whole and
 // counted, and what fits leaves intact and in order
 TEST(midi_queue_drops_whole_messages_when_full_instead_of_lapping_itself) {
