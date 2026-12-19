@@ -1911,30 +1911,29 @@ void lifted_sensor_limits_let_a_fourth_touch_into_a_column() {
 }
 
 // MIDI Through sends a note off and the next note on out back to back, as the arpeggiator and
-// the sequencer do on a step
+// the sequencer do on a step; timed by when the firmware sent them, and the closest of three tries,
+// since a busy machine can only hold the firmware's thread up and spread them further
 void lifted_midi_note_gaps_send_back_to_back_notes_together() {
   auto& e = engine();
   e.firmware().setNrpn(254, 1);
   for (bool lifted : { false, true }) {
     e.firmware().liftMidiNoteGaps(lifted);
-    std::this_thread::sleep_for(std::chrono::milliseconds(20));
-    e.takeMidiOut();
-    uint8_t in[] = { 0x90, 60, 100, 0x80, 60, 0, 0x90, 62, 100, 0x80, 62, 0 };
-    e.sendMidi(in, sizeof(in));
-    int notes = 0;
-    auto first = std::chrono::steady_clock::now();
-    auto third = first;
-    for (int i = 0; i < 400 && notes < 3; ++i) {
-      std::this_thread::sleep_for(std::chrono::microseconds(100));
-      for (auto& m : e.takeMidiOut()) {
-        if (m.size() != 3 || ((m[0] & 0xf0) != 0x90 && (m[0] & 0xf0) != 0x80)) continue;
-        if (++notes == 1) first = std::chrono::steady_clock::now();
-        if (notes == 3) third = std::chrono::steady_clock::now();
+    double closest = 1e9;
+    for (int attempt = 0; attempt < 3; ++attempt) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(20));
+      e.takeMidiOut();
+      uint8_t in[] = { 0x90, 60, 100, 0x80, 60, 0, 0x90, 62, 100, 0x80, 62, 0 };
+      e.sendMidi(in, sizeof(in));
+      std::vector<double> sent;
+      for (int i = 0; i < 100 && sent.size() < 3; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        for (auto& [time, m] : e.takeTimedMidiOut())
+          if (m.size() == 3 && ((m[0] & 0xf0) == 0x90 || (m[0] & 0xf0) == 0x80)) sent.push_back(time);
       }
+      CHECK(sent.size() >= 3);
+      if (sent.size() >= 3) closest = std::min(closest, (sent[2] - sent[0]) * 1000);
     }
-    double spread = std::chrono::duration<double, std::milli>(third - first).count();
-    CHECK(notes >= 3);
-    CHECK(lifted ? spread < 3 : spread >= 3.8);
+    CHECK(lifted ? closest < 3 : closest >= 3.8);
   }
   e.firmware().liftMidiNoteGaps(false);
   e.firmware().setNrpn(254, 0);

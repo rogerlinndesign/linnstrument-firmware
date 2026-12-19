@@ -112,6 +112,8 @@ public:
   // asked, as its own touch handlers would make it; from any thread
   void onFirmware(std::function<void(firmware::Instance&)> change);
   std::vector<std::vector<uint8_t>> takeMidiOut();
+  // the same, each with the time the firmware sent it, in seconds of the millisecond counter
+  std::vector<std::pair<double, std::vector<uint8_t>>> takeTimedMidiOut();
   static constexpr size_t keptMessages = 4096;
   // every message the firmware sends, on the firmware's thread; set it before start()
   std::function<void(const juce::MidiMessage&)> onMidiOut;
@@ -217,7 +219,7 @@ private:
   std::unique_ptr<juce::MidiOutput> output;
   std::unique_ptr<juce::MidiInput> input;
   juce::CriticalSection outLock;
-  std::deque<std::vector<uint8_t>> midiOut;
+  std::deque<std::pair<double, std::vector<uint8_t>>> midiOut;
   std::vector<uint8_t> lastSavedFlash;
   std::atomic<bool> saveWanted { false };
   juce::WaitableEvent saved;

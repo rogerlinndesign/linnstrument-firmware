@@ -411,7 +411,7 @@ void Engine::OutputParser::handleIncomingMidiMessage(void*, const juce::MidiMess
   if (engine.onMidiOut) engine.onMidiOut(message);
   const juce::ScopedLock lock(engine.outLock);
   if (engine.midiOut.size() >= keptMessages) engine.midiOut.pop_front();
-  engine.midiOut.emplace_back(message.getRawData(), message.getRawData() + message.getRawDataSize());
+  engine.midiOut.push_back({ message.getTimeStamp(), { message.getRawData(), message.getRawData() + message.getRawDataSize() } });
 }
 
 void Engine::handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage& message) {
@@ -423,8 +423,14 @@ void Engine::sendMidi(const uint8_t* data, size_t length) {
 }
 
 std::vector<std::vector<uint8_t>> Engine::takeMidiOut() {
+  std::vector<std::vector<uint8_t>> taken;
+  for (auto& [time, bytes] : takeTimedMidiOut()) taken.push_back(std::move(bytes));
+  return taken;
+}
+
+std::vector<std::pair<double, std::vector<uint8_t>>> Engine::takeTimedMidiOut() {
   const juce::ScopedLock lock(outLock);
-  std::vector<std::vector<uint8_t>> taken(midiOut.begin(), midiOut.end());
+  std::vector<std::pair<double, std::vector<uint8_t>>> taken(midiOut.begin(), midiOut.end());
   midiOut.clear();
   return taken;
 }
