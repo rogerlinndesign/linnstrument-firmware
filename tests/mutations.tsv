@@ -254,3 +254,5 @@ every_older_settings_version_has_a_conversion	ls_extstorage.ino	    case 17: ret
 every_older_settings_version_has_a_conversion	ls_extstorage.ino	      case 17:\n        copyConfigurationFunction = &copyConfigurationV17;\n        break;\n	
 midi_note_ons_keep_a_gap_unless_lifted	ls_midi.ino	      if (inMsgIndex == 1 && !midiNoteGapsLifted &&	      if (inMsgIndex == 1 &&
 midi_note_ons_keep_a_gap_unless_lifted	ls_midi.ino	        additionalInterval = 2000;	        additionalInterval = 0;
+midi_note_offs_keep_a_gap_on_both_sides_unless_lifted	ls_midi.ino	nextByte == MIDINoteOff || lastType == MIDINoteOff))	lastType == MIDINoteOff))
+midi_note_offs_keep_a_gap_on_both_sides_unless_lifted	ls_midi.ino	nextByte == MIDINoteOff || lastType == MIDINoteOff))	nextByte == MIDINoteOff))

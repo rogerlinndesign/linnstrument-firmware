@@ -53,19 +53,19 @@ TEST(midi_messages_keep_their_order) {
   }
 }
 
-// the microseconds between the first and the second of two note ons leaving the queue
-static unsigned long noteOnSpacing() {
-  queueMidiMessage(MIDINoteOn, 60, 100, 0);
-  queueMidiMessage(MIDINoteOn, 64, 100, 0);
+// the microseconds between the first and the second of two messages leaving the queue
+static unsigned long spacingBetween(MIDIStatus first, MIDIStatus second) {
+  queueMidiMessage(first, 60, 100, 0);
+  queueMidiMessage(second, 64, 100, 0);
   host::clearSerialOutput();
-  unsigned long first = 0;
+  unsigned long firstSent = 0;
   for (int i = 0; i < 2000; ++i) {
     host::advanceMicros(50);
     unsigned long now = micros();
     handlePendingMidi(now);
     size_t sent = host::serialOutput().size();
-    if (first == 0 && sent >= 3) first = now;
-    if (first != 0 && sent >= 6) return now - first;
+    if (firstSent == 0 && sent >= 3) firstSent = now;
+    if (firstSent != 0 && sent >= 6) return now - firstSent;
   }
   return 0;
 }
@@ -74,7 +74,7 @@ TEST(midi_note_ons_keep_a_gap_unless_lifted) {
   for (bool lifted : { false, true }) {
     linn::reset();
     midiNoteGapsLifted = lifted;
-    unsigned long spacing = noteOnSpacing();
+    unsigned long spacing = spacingBetween(MIDINoteOn, MIDINoteOn);
     if (lifted) {
       CHECK(spacing > 0 && spacing < 1000);
     }
@@ -82,6 +82,26 @@ TEST(midi_note_ons_keep_a_gap_unless_lifted) {
       CHECK(spacing >= 2000 + midiMinimumInterval * 3);
     }
   }
+}
+
+// a note off keeps the gap on both sides of it too, here each side beside a control change, which
+// keeps none of its own
+TEST(midi_note_offs_keep_a_gap_on_both_sides_unless_lifted) {
+  for (bool lifted : { false, true }) {
+    for (bool offFirst : { false, true }) {
+      linn::reset();
+      midiNoteGapsLifted = lifted;
+      unsigned long spacing = offFirst ? spacingBetween(MIDINoteOff, MIDIControlChange) : spacingBetween(MIDIControlChange, MIDINoteOff);
+      if (lifted) {
+        CHECK(spacing > 0 && spacing < 1000);
+      }
+      else {
+        CHECK(spacing >= 2000 + midiMinimumInterval * 3);
+      }
+    }
+  }
+  linn::reset();
+  CHECK(spacingBetween(MIDIControlChange, MIDIControlChange) < 1000);
 }
 
 // the queue holds 4095 bytes, 1023 messages of four; what does not fit is dropped whole and
