@@ -2046,8 +2046,9 @@ void nothing_is_answered_at_once_while_the_firmware_is_busy() {
 }
 
 // MIDI Through sends a note off and the next note on out back to back, as the arpeggiator and
-// the sequencer do on a step, timed by when the firmware wrote them. A busy machine holding the
-// firmware's thread up moves them either way: the gaps count from a time the firmware took before
+// the sequencer do on a step, timed by when the firmware wrote them, its loops run one right after
+// the other, since the engine's pauses between them take several milliseconds on a slow machine. A
+// busy one holding the firmware's thread up still moves them either way: the gaps count from a time the firmware took before
 // writing, so a hold-up before the first narrows them and one in between widens them. Each side
 // takes the best of up to twenty tries in its own direction, counting only tries that heard all
 // three, since MIDI Through comes on with the firmware's next pass.
@@ -2061,14 +2062,20 @@ void lifted_midi_note_gaps_send_back_to_back_notes_together() {
     for (int attempt = 0; attempt < 20 && !(lifted ? best < 3 : best >= 3.8); ++attempt) {
       std::this_thread::sleep_for(std::chrono::milliseconds(20));
       e.takeMidiOut();
-      uint8_t in[] = { 0x90, 60, 100, 0x80, 60, 0, 0x90, 62, 100, 0x80, 62, 0 };
-      e.sendMidi(in, sizeof(in));
       std::vector<double> sent;
-      for (int i = 0; i < 100 && sent.size() < 3; ++i) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        for (auto& [time, m] : e.takeTimedMidiOut())
-          if (m.size() == 3 && ((m[0] & 0xf0) == 0x90 || (m[0] & 0xf0) == 0x80)) sent.push_back(time);
-      }
+      juce::WaitableEvent done;
+      e.onFirmware([&](firmware::Instance& i) {
+        uint8_t in[] = { 0x90, 60, 100, 0x80, 60, 0, 0x90, 62, 100, 0x80, 62, 0 };
+        i.feedMidi(in, sizeof(in));
+        double until = juce::Time::getMillisecondCounterHiRes() + 100;
+        while (sent.size() < 3 && juce::Time::getMillisecondCounterHiRes() < until) {
+          for (int loops = 0; loops < 20; ++loops) i.loopOnce();
+          for (auto& [time, m] : e.takeTimedMidiOut())
+            if (m.size() == 3 && ((m[0] & 0xf0) == 0x90 || (m[0] & 0xf0) == 0x80)) sent.push_back(time);
+        }
+        done.signal();
+      });
+      done.wait();
       if (sent.size() < 3) continue;
       ++heard;
       double spread = (sent[2] - sent[0]) * 1000;
