@@ -252,6 +252,7 @@ M = [
  ('Engine.cpp', '        const juce::SpinLock::ScopedLockType burst(runningLock);\n', '', 'nothing_is_answered_at_once'),
  ('Engine.cpp', '    const juce::SpinLock::ScopedLockType between(runningLock);\n', '', 'nothing_is_answered_at_once'),
  ('Engine.cpp', '  bool answered = isThreadRunning() && !finishing;', '  bool answered = true;', 'nothing_is_answered_at_once'),
+ ('Engine.cpp', 'riseRate(t.strike, target) * millis', 'riseRate(1, target) * millis', 'soft_press_rises'),
  ('Engine.cpp', '  answering = 0;\n', '', 'midi_is_answered_at_once'),
  ('Firmware/FirmwareInstance.inc', '    midiNoteGapsLifted = gapsLifted;\n    lastMidiClockTime = 0;\n', '    midiNoteGapsLifted = gapsLifted;\n', 'ticks_answered_at_once'),
  ('Firmware/FirmwareInstance.inc', '  void liftMidiNoteGaps(bool lifted) override { midiNoteGapsLifted = lifted; }', '  void liftMidiNoteGaps(bool) override {}', 'midi_note_gaps_send_back_to_back'),
