@@ -22,7 +22,6 @@ limitations under the License.
 
 #include <atomic>
 #include <cmath>
-#include <deque>
 #include <functional>
 #include <map>
 #include <vector>
@@ -108,6 +107,17 @@ public:
   // MIDI into the firmware as if it came in on the virtual port, and the MIDI it sent since the
   // last call (the newest keptMessages are kept), for a driver without a MIDI port of its own
   void sendMidi(const uint8_t* data, size_t length);
+  // MIDI that the firmware answers before this returns, on the thread that calls it, such as an
+  // audio thread that has no time to wait for the firmware's own: what it sends for each message is
+  // stamped with that message's time, in milliseconds of the millisecond counter. False when the
+  // firmware's thread kept running it for longer than waitMicros or isn't there, with nothing given, or from the
+  // first message that the firmware takes no MIDI for
+  struct Timed {
+    uint8_t bytes[3] {};
+    uint8_t size = 0;
+    double millis = 0;
+  };
+  bool answerNow(const Timed* messages, int count, double waitMicros);
   // a change to make in the firmware, made on its own thread between two of its loops, in the order
   // asked, as its own touch handlers would make it; from any thread
   void onFirmware(std::function<void(firmware::Instance&)> change);
@@ -115,7 +125,8 @@ public:
   // the same, each with the time the firmware sent it, in seconds of the millisecond counter
   std::vector<std::pair<double, std::vector<uint8_t>>> takeTimedMidiOut();
   static constexpr size_t keptMessages = 4096;
-  // every message the firmware sends, on the firmware's thread; set it before start()
+  // every message the firmware sends, on the firmware's thread or the one in answerNow(); set it
+  // before start()
   std::function<void(const juce::MidiMessage&)> onMidiOut;
   // the starting settings when start() finds none saved, on the thread that calls it
   std::function<void()> onFreshFlash;
@@ -203,6 +214,9 @@ private:
   void serialSink(const uint8_t* data, size_t length);
 
   firmware::Instance* instance;
+  // held by whichever thread is running the firmware, never while it sleeps
+  juce::SpinLock runningLock;
+  double answering = 0;   // the time to stamp what it sends with, in answerNow(), under runningLock
   int model = 200;
   std::atomic<int> columns { 26 };
   std::atomic<int> scansRun { 0 };
@@ -219,7 +233,9 @@ private:
   std::unique_ptr<juce::MidiOutput> output;
   std::unique_ptr<juce::MidiInput> input;
   juce::CriticalSection outLock;
-  std::deque<std::pair<double, std::vector<uint8_t>>> midiOut;
+  // the newest keptMessages, in storage that's there from the start: a short message allocates nothing
+  std::vector<juce::MidiMessage> midiOut = std::vector<juce::MidiMessage>(keptMessages);
+  size_t firstOut = 0, countOut = 0;
   std::vector<uint8_t> lastSavedFlash;
   std::atomic<bool> saveWanted { false };
   juce::WaitableEvent saved;

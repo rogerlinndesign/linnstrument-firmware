@@ -31,7 +31,27 @@ static int pins[128];
 static std::vector<uint8_t> serialOut;
 static unsigned long pendingOut = 0;
 static unsigned long lastOutDrain = 0;
-static std::deque<uint8_t> serialIn;
+// What came in and wasn't read yet, in storage that's there from the start and only grows for more
+// than it holds, so that a real-time thread can feed and read a message without allocating.
+static struct {
+  std::vector<uint8_t> bytes = std::vector<uint8_t>(4096);
+  size_t first = 0, count = 0;
+  void add(const uint8_t* data, size_t length) {
+    if (count + length > bytes.size()) {
+      std::vector<uint8_t> larger(2 * (count + length));
+      for (size_t i = 0; i < count; ++i) larger[i] = bytes[(first + i) % bytes.size()];
+      bytes.swap(larger);
+      first = 0;
+    }
+    for (size_t i = 0; i < length; ++i) bytes[(first + count++) % bytes.size()] = data[i];
+  }
+  uint8_t take() {
+    uint8_t b = bytes[first];
+    first = (first + 1) % bytes.size();
+    --count;
+    return b;
+  }
+} serialIn;
 
 // The sketch addresses a cell and an axis through two bytes to the sensor's shift registers
 // (ls_sensor.ino selectSensorCell), then reads the ADC as two bytes. These decode that.
@@ -53,7 +73,7 @@ void reset() {
   serialOut.clear();
   pendingOut = 0;
   lastOutDrain = 0;
-  serialIn.clear();
+  serialIn.first = serialIn.count = 0;
   memset(sensorX, 0, sizeof(sensorX));
   memset(sensorY, 0, sizeof(sensorY));
   memset(sensorZ, 0, sizeof(sensorZ));
@@ -85,7 +105,7 @@ void clearSerialOutput() { serialOut.clear(); }
 
 void feedSerial(const uint8_t* data, size_t length) {
   std::lock_guard<std::mutex> guard(serialInLock);
-  serialIn.insert(serialIn.end(), data, data + length);
+  serialIn.add(data, length);
 }
 void feedSerial(const char* text) { feedSerial((const uint8_t*)text, strlen(text)); }
 
@@ -120,7 +140,7 @@ void HardwareSerial::begin(unsigned long) {}
 void HardwareSerial::flush() {}
 int HardwareSerial::available() {
   std::lock_guard<std::mutex> guard(serialInLock);
-  return (int)serialIn.size();
+  return (int)serialIn.count;
 }
 // the USB buffer of the Due, as the firmware sees it: room for 64 bytes, emptied over time
 int HardwareSerial::availableForWrite() {
@@ -133,10 +153,7 @@ int HardwareSerial::availableForWrite() {
 }
 int HardwareSerial::read() {
   std::lock_guard<std::mutex> guard(serialInLock);
-  if (serialIn.empty()) return -1;
-  uint8_t b = serialIn.front();
-  serialIn.pop_front();
-  return b;
+  return serialIn.count == 0 ? -1 : serialIn.take();
 }
 size_t HardwareSerial::write(uint8_t b) { return write(&b, 1); }
 size_t HardwareSerial::write(const uint8_t* buffer, size_t size) {

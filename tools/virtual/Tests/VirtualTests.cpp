@@ -1910,6 +1910,141 @@ void lifted_sensor_limits_let_a_fourth_touch_into_a_column() {
   e.firmware().liftSensorLimits(false);
 }
 
+// MIDI Through answers with what came in, so an answer given at once is out by the time the call
+// returns, without the gaps around notes, each message with its own time, and nothing after it
+void midi_is_answered_at_once_with_the_times_asked_for() {
+  auto& e = engine();
+  e.onFirmware([](firmware::Instance& i) { i.setNrpn(254, 1); });
+  std::this_thread::sleep_for(std::chrono::milliseconds(60));
+  e.takeMidiOut();
+  double now = juce::Time::getMillisecondCounterHiRes();
+  Engine::Timed notes[3] = { { { 0x90, 60, 100 }, 3, now - 9 }, { { 0x80, 60, 0 }, 3, now - 6 }, { { 0x90, 62, 100 }, 3, now - 3 } };
+  CHECK(e.answerNow(notes, 3, 5000));
+  auto out = e.takeTimedMidiOut();
+  CHECK(out.size() == 3);
+  for (size_t i = 0; i < out.size() && i < 3; ++i) {
+    CHECK(out[i].second[1] == notes[i].bytes[1]);
+    CHECK(std::abs(out[i].first * 1000 - notes[i].millis) < 0.01);
+  }
+  // what it sends by itself is stamped with the time it's sent again
+  uint8_t off[] = { 0x80, 62, 0 };
+  e.sendMidi(off, 3);
+  std::this_thread::sleep_for(std::chrono::milliseconds(60));
+  out = e.takeTimedMidiOut();
+  CHECK(out.size() == 1 && out[0].first * 1000 >= now);
+  e.onFirmware([](firmware::Instance& i) { i.setNrpn(254, 0); });
+  std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  e.takeMidiOut();
+}
+
+// clock ticks answered at once don't count in the tempo: with the tempo at 120, ticks of 120 beats a
+// minute follow the first 8 ms after one, which would count as 312; the best of a few tries, as a
+// busy machine makes the tempo waver by itself
+void ticks_answered_at_once_are_no_tempo() {
+  auto& e = engine();
+  uint8_t start = 0xFA, tick = 0xF8, stop = 0xFC;
+  auto next = std::chrono::steady_clock::now();
+  auto ticks = [&](int count) {
+    for (int i = 0; i < count; ++i) {
+      // to the moment, which a sleep alone misses by a millisecond
+      std::this_thread::sleep_until(next - std::chrono::milliseconds(3));
+      while (std::chrono::steady_clock::now() < next) {}
+      e.sendMidi(&tick, 1);
+      next += std::chrono::microseconds(20833);
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  };
+  int nearest = 1000;
+  for (int attempt = 0; attempt < 5 && nearest > 4; ++attempt) {
+    e.sendMidi(&start, 1);
+    next = std::chrono::steady_clock::now();
+    ticks(24);
+    e.sendMidi(&stop, 1);
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    int before = e.firmware().tempo();
+    double now = juce::Time::getMillisecondCounterHiRes();
+    Engine::Timed again[3] = { { { 0xF2, 0, 0 }, 3, now }, { { 0xFB }, 1, now }, { { 0xF8 }, 1, now } };
+    CHECK(e.answerNow(again, 3, 5000));
+    next = std::chrono::steady_clock::now() + std::chrono::milliseconds(8);
+    ticks(8);
+    if (std::abs(before - 120) <= 4) nearest = std::min(nearest, std::abs(e.firmware().tempo() - 120));
+    e.sendMidi(&stop, 1);
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  }
+  CHECK(nearest <= 4);
+  e.takeMidiOut();
+}
+
+// the firmware's thread and one that has it answer at once never run it at the same time: a clock
+// started, ticked and stopped that way over and over loses and doubles nothing
+void answering_at_once_and_the_firmwares_own_loop_take_turns() {
+  auto& e = engine();
+  e.onFirmware([](firmware::Instance& i) { i.setNrpn(254, 1); });
+  std::this_thread::sleep_for(std::chrono::milliseconds(60));
+  e.takeMidiOut();
+  int given = 0;
+  for (int i = 0; i < 300; ++i) {
+    double now = juce::Time::getMillisecondCounterHiRes();
+    uint8_t note = (uint8_t) (i % 128);
+    Engine::Timed pair[2] = { { { 0x90, note, 100 }, 3, now }, { { 0x80, note, 0 }, 3, now } };
+    if (e.answerNow(pair, 2, 5000)) ++given;
+    std::this_thread::sleep_for(std::chrono::microseconds(i % 7 * 100));
+  }
+  auto out = e.takeMidiOut();
+  CHECK(given > 250);
+  CHECK((int) out.size() == 2 * given);
+  for (size_t i = 0; i + 1 < out.size(); i += 2) CHECK(out[i].size() == 3 && out[i][0] == 0x90 && out[i + 1][0] == 0x80 && out[i][1] == out[i + 1][1]);
+  e.onFirmware([](firmware::Instance& i) { i.setNrpn(254, 0); });
+  std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  e.takeMidiOut();
+}
+
+// nothing is answered at once while the firmware's own thread runs it, in a loop or for a change
+// between two, or while it has no thread: the caller hears so after the time it had to wait
+void nothing_is_answered_at_once_while_the_firmware_is_busy() {
+  auto& e = engine();
+  e.stop();
+  std::atomic<int> sent { 0 };
+  std::atomic<bool> hold { true };
+  auto wait = [&hold] { for (int i = 0; i < 2000 && hold; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1)); };
+  Engine::Timed on { { 0x90, 60, 100 }, 3, juce::Time::getMillisecondCounterHiRes() }, off { { 0x80, 60, 0 }, 3, on.millis };
+  CHECK(!e.answerNow(&on, 1, 1000));
+  e.onMidiOut = [&](const juce::MidiMessage&) { if (++sent == 1) wait(); };
+  e.start(128);
+  e.onFirmware([](firmware::Instance& i) { i.setNrpn(254, 1); });
+  std::this_thread::sleep_for(std::chrono::milliseconds(60));
+  sent = 0;
+  // sent by a loop, which it's held in
+  e.sendMidi(on.bytes, 3);
+  CHECK(waitFor([&] { return sent == 1; }));
+  double before = juce::Time::getMillisecondCounterHiRes();
+  CHECK(!e.answerNow(&off, 1, 2000));
+  double waited = juce::Time::getMillisecondCounterHiRes() - before;
+  CHECK(waited >= 2 && waited < 500);
+  CHECK(sent == 1);
+  hold = false;
+  std::this_thread::sleep_for(std::chrono::milliseconds(60));
+  CHECK(e.answerNow(&off, 1, 100000));
+  CHECK(sent == 2);
+  // held in a change
+  hold = true;
+  std::atomic<bool> changing { false };
+  e.onFirmware([&](firmware::Instance&) { changing = true; wait(); });
+  CHECK(waitFor([&] { return changing.load(); }));
+  CHECK(!e.answerNow(&on, 1, 2000));
+  CHECK(sent == 2);
+  hold = false;
+  std::this_thread::sleep_for(std::chrono::milliseconds(60));
+  CHECK(e.answerNow(&on, 1, 100000));
+  CHECK(e.answerNow(&off, 1, 100000));
+  e.onFirmware([](firmware::Instance& i) { i.setNrpn(254, 0); });
+  std::this_thread::sleep_for(std::chrono::milliseconds(60));
+  e.stop();
+  e.onMidiOut = nullptr;
+  e.start(128);
+  e.takeMidiOut();
+}
+
 // MIDI Through sends a note off and the next note on out back to back, as the arpeggiator and
 // the sequencer do on a step, timed by when the firmware wrote them. A busy machine holding the
 // firmware's thread up moves them either way: the gaps count from a time the firmware took before
@@ -2934,6 +3069,10 @@ Suite bridge("Firmware bridge", {
   { "the_bridge_releases_a_latch_switched_on", the_bridge_releases_a_latch_switched_on },
   { "the_bridge_reports_which_foot_switches_latch", the_bridge_reports_which_foot_switches_latch },
   { "lifted_sensor_limits_let_a_fourth_touch_into_a_column", lifted_sensor_limits_let_a_fourth_touch_into_a_column },
+  { "midi_is_answered_at_once_with_the_times_asked_for", midi_is_answered_at_once_with_the_times_asked_for },
+  { "ticks_answered_at_once_are_no_tempo", ticks_answered_at_once_are_no_tempo },
+  { "answering_at_once_and_the_firmwares_own_loop_take_turns", answering_at_once_and_the_firmwares_own_loop_take_turns },
+  { "nothing_is_answered_at_once_while_the_firmware_is_busy", nothing_is_answered_at_once_while_the_firmware_is_busy },
   { "lifted_midi_note_gaps_send_back_to_back_notes_together", lifted_midi_note_gaps_send_back_to_back_notes_together },
   { "a_strike_sets_the_velocity_whatever_the_pressure", a_strike_sets_the_velocity_whatever_the_pressure },
   { "every_cell_strikes_alike", every_cell_strikes_alike },

@@ -32,7 +32,6 @@ limitations under the License.
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <deque>
 #include <functional>
 #include <initializer_list>
 #include <limits.h>
@@ -445,6 +444,24 @@ public:
 
   bool midiPending() override { return !midiOutQueue.empty(); }
   bool midiInPending() override { return Serial.available() > 0; }
+  bool answerNow(const uint8_t* data, size_t length) override {
+    if (operatingMode != modePerformance || Device.serialMode || displayMode == displaySleep || displayMode == displayReset) return false;
+    feedMidi(data, length);
+    auto interval = midiMinimumInterval;
+    auto gapsLifted = midiNoteGapsLifted;
+    midiMinimumInterval = 0;
+    midiNoteGapsLifted = true;
+    // a byte a pass, in and out, and a few more for what follows from the last one; never without end
+    for (int pass = 0, idle = 0; pass < 4000 && idle < 3; ++pass) {
+      pendingOut = 0;
+      performContinuousTasks();
+      idle = midiInPending() || midiPending() ? 0 : idle + 1;
+    }
+    midiMinimumInterval = interval;
+    midiNoteGapsLifted = gapsLifted;
+    lastMidiClockTime = 0;
+    return true;
+  }
 
   // OSVersion ends and OSVersionBuild starts with the dot the instrument's screen puts between them
   const char* version() override {

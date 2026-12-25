@@ -46,9 +46,10 @@ struct Led {
 using SerialSink = std::function<void(const uint8_t* data, size_t length)>;
 
 // One copy of the firmware with all of its state. Its engine's thread runs it (boot, loopOnce,
-// setSensor); MIDI comes in from any thread, through the stand-ins' locked serial input; the
-// lights and the other answers are read from other threads as they are, which is good enough to
-// draw and report but never to change the firmware.
+// setSensor), but for answerNow(), which another thread may call while the engine's keeps out; MIDI
+// comes in from any thread, through the stand-ins' locked serial input; the lights and the other
+// answers are read from other threads as they are, which is good enough to draw and report but
+// never to change the firmware.
 class Instance {
 public:
   virtual ~Instance() = default;
@@ -200,6 +201,11 @@ public:
   virtual bool midiPending() = 0;
   // MIDI fed to the firmware that it hasn't read yet
   virtual bool midiInPending() = 0;
+  // feeds the firmware MIDI, has it handle it and sends all it plays in answer, before returning and
+  // without the pauses between the messages it sends; between two of its loops, on whichever thread
+  // keeps the others out. Clock ticks given like this are left out of the tempo it measures. False,
+  // with nothing fed, while it takes no MIDI: asleep, resetting or in serial mode
+  virtual bool answerNow(const uint8_t* data, size_t length) = 0;
 
   virtual Led led(int col, int row) = 0;
   virtual bool pulseOn(int display) = 0;

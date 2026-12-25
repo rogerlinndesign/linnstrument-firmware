@@ -122,7 +122,7 @@ void Engine::stop() {
   const juce::ScopedLock lock(touchLock);
   touches.clear();
   const juce::ScopedLock outGuard(outLock);
-  midiOut.clear();
+  countOut = 0;
 }
 
 void Engine::onFirmware(std::function<void(firmware::Instance&)> change) {
@@ -147,12 +147,16 @@ void Engine::run() {
     int cells = instance->cellsPerScan();
     double length = scanMicros(cells, held);
     for (int slice = 0; slice < slices; ++slice) {
-      for (int i = slice * cells / slices; i < (slice + 1) * cells / slices; ++i) {
-        instance->loopOnce();
+      {
+        const juce::SpinLock::ScopedLockType burst(runningLock);
+        for (int i = slice * cells / slices; i < (slice + 1) * cells / slices; ++i) {
+          instance->loopOnce();
+        }
       }
       std::this_thread::sleep_until(start + std::chrono::microseconds((long long) (length * (slice + 1) / slices)));
     }
     start += std::chrono::microseconds((long long) length);
+    const juce::SpinLock::ScopedLockType between(runningLock);
     held = advanceTouches(length / 1000.0);
     std::vector<std::function<void(firmware::Instance&)>> due;
     {
@@ -403,15 +407,16 @@ juce::String Engine::status() const {
 }
 
 void Engine::serialSink(const uint8_t* data, size_t length) {
-  concatenator.pushMidiData(data, (int) length, juce::Time::getMillisecondCounterHiRes() * 0.001, (void*) nullptr, parser);
+  concatenator.pushMidiData(data, (int) length, (answering > 0 ? answering : juce::Time::getMillisecondCounterHiRes()) * 0.001, (void*) nullptr, parser);
 }
 
 void Engine::OutputParser::handleIncomingMidiMessage(void*, const juce::MidiMessage& message) {
   if (engine.output != nullptr) engine.output->sendMessageNow(message);
   if (engine.onMidiOut) engine.onMidiOut(message);
   const juce::ScopedLock lock(engine.outLock);
-  if (engine.midiOut.size() >= keptMessages) engine.midiOut.pop_front();
-  engine.midiOut.push_back({ message.getTimeStamp(), { message.getRawData(), message.getRawData() + message.getRawDataSize() } });
+  engine.midiOut[(engine.firstOut + engine.countOut) % keptMessages] = message;
+  if (engine.countOut < keptMessages) ++engine.countOut;
+  else engine.firstOut = (engine.firstOut + 1) % keptMessages;
 }
 
 void Engine::handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage& message) {
@@ -422,6 +427,20 @@ void Engine::sendMidi(const uint8_t* data, size_t length) {
   instance->feedMidi(data, length);
 }
 
+bool Engine::answerNow(const Timed* messages, int count, double waitMicros) {
+  auto until = juce::Time::getMillisecondCounterHiRes() + waitMicros / 1000;
+  while (!runningLock.tryEnter())
+    if (juce::Time::getMillisecondCounterHiRes() >= until) return false;
+  bool answered = isThreadRunning() && !finishing;
+  for (int i = 0; i < count && answered; ++i) {
+    answering = messages[i].millis;
+    answered = instance->answerNow(messages[i].bytes, messages[i].size);
+  }
+  answering = 0;
+  runningLock.exit();
+  return answered;
+}
+
 std::vector<std::vector<uint8_t>> Engine::takeMidiOut() {
   std::vector<std::vector<uint8_t>> taken;
   for (auto& [time, bytes] : takeTimedMidiOut()) taken.push_back(std::move(bytes));
@@ -430,8 +449,12 @@ std::vector<std::vector<uint8_t>> Engine::takeMidiOut() {
 
 std::vector<std::pair<double, std::vector<uint8_t>>> Engine::takeTimedMidiOut() {
   const juce::ScopedLock lock(outLock);
-  std::vector<std::pair<double, std::vector<uint8_t>>> taken(midiOut.begin(), midiOut.end());
-  midiOut.clear();
+  std::vector<std::pair<double, std::vector<uint8_t>>> taken;
+  for (size_t i = 0; i < countOut; ++i) {
+    auto& message = midiOut[(firstOut + i) % keptMessages];
+    taken.push_back({ message.getTimeStamp(), { message.getRawData(), message.getRawData() + message.getRawDataSize() } });
+  }
+  countOut = 0;
   return taken;
 }
 
