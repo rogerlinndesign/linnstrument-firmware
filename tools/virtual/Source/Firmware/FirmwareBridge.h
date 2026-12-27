@@ -59,6 +59,11 @@ public:
   // skipped.
   virtual void boot(int model, const std::vector<uint8_t>& flashImage, SerialSink sink) = 0;
   virtual void loopOnce() = 0;
+  // called now and then while the firmware stays in one of its loops, as it does for as long as a
+  // sleep animation or a scrolling text lasts, on the thread that runs it, but not during a boot
+  virtual void setWhileBusy(std::function<void()> act) = 0;
+  // ends that animation or text as a touch would
+  virtual void endAnimation() = 0;
   virtual int cellsPerScan() = 0;
 
   virtual int model() = 0;
@@ -133,6 +138,11 @@ public:
   virtual void setAudienceMessage(int message, const std::string& text) = 0;
   virtual void showAudienceMessage(int message) = 0;
   virtual bool animating() = 0;
+  // in a sleep animation, which only a touch ends
+  virtual bool sleepAnimating() = 0;
+  // The sensor readings counted in the loop that runs, from any thread. The count stays small
+  // however long an animation plays in that loop.
+  virtual int sensorReadings() = 0;
   // the sequencer settings page's name, shown over rows 1 to 7 for 1.5 s or until the next touch after
   // one of its bottom row cells picks the page, while the page itself is already the screen
   virtual bool sequencerLegendShown() = 0;
@@ -236,6 +246,11 @@ public:
   // switches every switch on Latch or Legato that's on off, as letting go of it does, which lets go
   // of the notes it held
   virtual void releaseLatches() = 0;
+  // the sequencers, the arpeggiators and the MIDI clock stopped, every note let go of with a note
+  // off, and Sustain and CC 65 off where a switch holds them, all of it sent, so that a boot leaves
+  // nothing sounding or running on what listens; from the firmware's thread, with every sensor
+  // cleared
+  virtual void letGoOfEverything() = 0;
   // the raw Z a touch reports at which the firmware's pressure starts to rise from 0, and the one
   // at which it's full, under the sensor and pressure settings as they are
   struct PressureRange {

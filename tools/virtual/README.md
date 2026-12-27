@@ -69,10 +69,11 @@ as the other globals that `setup()` never sets. An engine can open no virtual po
 `currentFlash()`). That flash holds the settings the firmware plays with, written in as
 `storeSettings()` would, since it only stores them on leaving a settings screen; a fresh flash
 whose settings are still its starting ones (`onFreshFlash`, read before anything else comes in)
-stays fresh. A flash saved by a firmware that kept its settings in another layout
-(`bootSettingsSize`, `bootSettingsOffset`) gives only its settings, converted as the Updater's
-restore converts them (`upgradeConfigurationSettings()`), into a fresh flash. The firmware's own
-sources stay as they are.
+stays fresh. `resetSettings()` boots such a fresh flash in place, with the MIDI ports left open and
+the sequencer projects kept, and sends those starting settings again. A flash saved by a firmware
+that kept its settings in another layout (`bootSettingsSize`, `bootSettingsOffset`) gives only its
+settings, converted as the Updater's restore converts them (`upgradeConfigurationSettings()`), into
+a fresh flash. The firmware's own sources stay as they are.
 
 Using it
 --------

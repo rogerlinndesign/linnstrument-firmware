@@ -27,6 +27,7 @@ static std::chrono::steady_clock::time_point clockStart;
 static std::mutex serialInLock;
 static std::mutex sensorLock;
 static host::SerialSink serialSink = NULL;
+static host::SensorReadHook sensorReadHook = NULL;
 static int pins[128];
 static std::vector<uint8_t> serialOut;
 static unsigned long pendingOut = 0;
@@ -67,6 +68,9 @@ SPIClass SPI;
 namespace host {
 
 void reset() {
+  // another thread can feed MIDI or move a touch meanwhile
+  std::lock_guard<std::mutex> serialGuard(serialInLock);
+  std::lock_guard<std::mutex> sensorGuard(sensorLock);
   fakeMicros = 0;
   microsPerRead = 1;
   memset(pins, 0, sizeof(pins));
@@ -98,6 +102,7 @@ void useRealClock(bool real) {
 int pinState(uint8_t pin) { return pins[pin]; }
 void setPin(uint8_t pin, int value) { pins[pin] = value; }
 void setSerialSink(SerialSink sink) { serialSink = sink; }
+void setSensorReadHook(SensorReadHook hook) { sensorReadHook = hook; }
 
 std::vector<uint8_t> serialOutput() { return serialOut; }
 std::string serialOutputText() { return std::string(serialOut.begin(), serialOut.end()); }
@@ -148,7 +153,8 @@ int HardwareSerial::availableForWrite() {
   unsigned long now = realClock ? realMicros() : fakeMicros;
   unsigned long drained = (now - lastOutDrain) / 10;
   pendingOut = drained >= pendingOut ? 0 : pendingOut - drained;
-  lastOutDrain = now;
+  // only whole bytes' time is taken off, or a loop that asks more often would never drain one
+  lastOutDrain += drained * 10;
   return pendingOut >= 64 ? 0 : (int)(64 - pendingOut);
 }
 int HardwareSerial::read() {
@@ -196,6 +202,7 @@ uint8_t SPIClass::transfer(uint8_t pin, uint8_t data, uint8_t mode) {
       sensorLsb = data;
       return 0;
     }
+    if (sensorReadHook) sensorReadHook();
     uint8_t col = data & 0x1F;
     uint8_t row = sensorLsb & 0x07;
     uint16_t value;

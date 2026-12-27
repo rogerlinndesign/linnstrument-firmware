@@ -28,6 +28,7 @@ Engine::Engine() : juce::Thread("Firmware"), instance(firmware::acquire()) {
 
 Engine::~Engine() {
   stop();
+  instance->setWhileBusy({});
   firmware::release(instance);
 }
 
@@ -69,6 +70,7 @@ void Engine::start(int wantedModel) {
       image.clear();
     }
   }
+  instance->setWhileBusy([this] { whileBusy(); });
   instance->boot(model, image, [this](const uint8_t* data, size_t length) { serialSink(data, length); });
   columns = instance->columns();
   booted = true;
@@ -125,9 +127,38 @@ void Engine::stop() {
   countOut = 0;
 }
 
-void Engine::onFirmware(std::function<void(firmware::Instance&)> change) {
+void Engine::onFirmware(std::function<void(firmware::Instance&)> change, Ends ends) {
   const juce::ScopedLock lock(changesLock);
   changes.push_back(std::move(change));
+  changesEnd = juce::jmax(changesEnd, ends);
+}
+
+void Engine::resetSettings() {
+  auto done = std::make_shared<juce::WaitableEvent>();
+  resetWaits = true;
+  onFirmware([this, done](firmware::Instance& i) {
+    resetWaits = false;
+    {
+      const juce::ScopedLock lock(touchLock);
+      for (auto& entry : touches) i.setSensor(entry.second.col, entry.second.row, 0, 0, 0);
+      touches.clear();
+    }
+    i.letGoOfEverything();
+    auto kept = i.flashImage();
+    auto played = i.currentProject();
+    int loaded = i.loadedProject();
+    i.boot(model, {}, [this](const uint8_t* data, size_t length) { serialSink(data, length); });
+    i.restoreProjects(kept);
+    i.restoreSequencerProject(played, loaded);
+    if (onFreshFlash) onFreshFlash();
+    // taken in before the save, so that the next start never finds a flash without them
+    for (int loops = 0; loops < 100000 && i.midiInPending(); ++loops) i.loopOnce();
+    saveWanted = true;
+    if (onReset) onReset();
+    done->signal();
+  });
+  for (int waited = 0; waited < 1000 && isThreadRunning(); waited += 5)
+    if (done->wait(5)) return;
 }
 
 // The scan in slices with a pause after each, so that the firmware's continuous tasks, its MIDI
@@ -162,16 +193,42 @@ void Engine::run() {
     {
       const juce::ScopedLock lock(changesLock);
       due.swap(changes);
+      changesEnd = Ends::nothing;
     }
     for (auto& change : due) change(*instance);
-    if (flashWanted.exchange(false)) {
-      takenFlash = flashInFile ? instance->flashImage() : keptFlash();
-      flashTaken.signal();
-    }
-    bool wanted = saveWanted.exchange(false);
-    if (++scansRun % 2000 == 0 || wanted) saveFlash();
-    if (wanted) saved.signal();
+    giveFlash(++scansRun % 2000 == 0);
   }
+}
+
+// the flash to those that wait for it, and saved when asked for or due
+void Engine::giveFlash(bool due) {
+  if (flashWanted.exchange(false)) {
+    takenFlash = flashInFile ? instance->flashImage() : keptFlash();
+    flashTaken.signal();
+  }
+  bool wanted = saveWanted.exchange(false);
+  if (due || wanted) saveFlash();
+  if (wanted) saved.signal();
+}
+
+// what run() does between scans, while an animation or a text keeps the firmware in one loop: the
+// touches move on, and it's ended for a stop, a reset or a change that ends a sleep animation
+void Engine::whileBusy() {
+  // answerNow() on its caller's thread, which can't wait for that
+  if (juce::Thread::getCurrentThreadId() != getThreadId()) {
+    instance->endAnimation();
+    return;
+  }
+  // the animation waits for its next picture without a pause, which would keep a whole core busy
+  std::this_thread::sleep_for(std::chrono::microseconds(500));
+  double now = juce::Time::getMillisecondCounterHiRes(), passed = now - lastBusy;
+  if (passed < 5) return;
+  lastBusy = now;
+  advanceTouches(juce::jmin(passed, 20.0));
+  giveFlash(false);
+  const juce::ScopedLock lock(changesLock);
+  bool everything = finishing || threadShouldExit() || resetWaits;
+  if (everything || (changesEnd == Ends::sleepAnimation && instance->sleepAnimating())) instance->endAnimation();
 }
 
 // moves every touch's pressure on by a scan that took this many milliseconds, so that the firmware

@@ -64,9 +64,9 @@ TEST(notes_row_offset_changes_the_layout) {
 ```
 
 Every test also gets a line in `mutations.tsv`, tab separated, with the
-test's name, a firmware file, a snippet of that file that occurs exactly once
-(`\n` in the field is a line break) and a broken version of that snippet. For
-instance:
+test's name, a firmware file or a stand-in in `tests/support/`, a snippet of
+that file that occurs exactly once (`\n` in the field is a line break) and a
+broken version of that snippet. For instance:
 
 ```
 nrpn_271_enters_serial_mode	ls_midi.ino	    case 271:	    case 272:

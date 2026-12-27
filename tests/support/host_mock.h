@@ -58,6 +58,11 @@ void setSerialSink(SerialSink sink);
 // another thread.
 void setSensor(uint8_t col, uint8_t row, uint16_t x, uint16_t y, uint16_t z);
 
+// Called before each sensor reading, on the thread that runs the sketch, for a host that has to
+// act while the sketch stays in one loop(), as it does through an animation until it's touched.
+typedef void (*SensorReadHook)();
+void setSensorReadHook(SensorReadHook hook);
+
 }
 
 #endif

@@ -119,8 +119,20 @@ public:
   };
   bool answerNow(const Timed* messages, int count, double waitMicros);
   // a change to make in the firmware, made on its own thread between two of its loops, in the order
-  // asked, as its own touch handlers would make it; from any thread
-  void onFirmware(std::function<void(firmware::Instance&)> change);
+  // asked, as its own touch handlers would make it; from any thread. An animation keeps the
+  // firmware in one loop: a sleep animation lasts until it's touched, so a change ends it, but a
+  // scrolling text finishes first. A change that only reads, asked for all the time, ends nothing
+  enum class Ends { nothing, sleepAnimation };
+  void onFirmware(std::function<void(firmware::Instance&)> change, Ends ends = Ends::sleepAnimation);
+  // every setting back to those of a first start, onFreshFlash's among them, from any thread: the
+  // firmware boots fresh on its own thread, once it has let go of every note, with its MIDI ports
+  // left open. The sequencer projects and the one being played stay. Returns once that's done, so
+  // that what the caller changes next, such as where its MIDI goes, comes after the note offs, or
+  // after a second at most
+  void resetSettings();
+  // after resetSettings() booted the firmware, on its thread, for what has to be sent again to a
+  // firmware that has just started; set it before start()
+  std::function<void()> onReset;
   std::vector<std::vector<uint8_t>> takeMidiOut();
   // the same, each with the time the firmware sent it, in seconds of the millisecond counter
   std::vector<std::pair<double, std::vector<uint8_t>>> takeTimedMidiOut();
@@ -128,7 +140,8 @@ public:
   // every message the firmware sends, on the firmware's thread or the one in answerNow(); set it
   // before start()
   std::function<void(const juce::MidiMessage&)> onMidiOut;
-  // the starting settings when start() finds none saved, on the thread that calls it
+  // the starting settings when start() finds none saved, on the thread that calls it, and after
+  // resetSettings(), on the firmware's
   std::function<void()> onFreshFlash;
   // where each model's flash is saved, the app's data folder unless set before start()
   juce::File flashFolder;
@@ -203,6 +216,9 @@ private:
   void run() override;
   void handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage& message) override;
   int advanceTouches(double millis);
+  void giveFlash(bool due);
+  void whileBusy();
+  double lastBusy = 0;
   juce::File flashFile(int model) const;
   void saveFlash();
 
@@ -214,7 +230,8 @@ private:
   void serialSink(const uint8_t* data, size_t length);
 
   firmware::Instance* instance;
-  // held by whichever thread is running the firmware, never while it sleeps
+  // held by whichever thread is running the firmware, through an animation and its pauses too
+  // (whileBusy()), but never while it sleeps between scans
   juce::SpinLock runningLock;
   double answering = 0;   // the time to stamp what it sends with, in answerNow(), under runningLock
   int model = 200;
@@ -248,6 +265,9 @@ private:
   juce::CriticalSection flashLock;
   juce::CriticalSection changesLock;
   std::vector<std::function<void(firmware::Instance&)>> changes;
+  Ends changesEnd = Ends::nothing;
+  // a reset waits, behind a change that may have started an animation
+  std::atomic<bool> resetWaits { false };
   juce::WaitableEvent flashTaken;
   std::vector<uint8_t> takenFlash;
 

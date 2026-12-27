@@ -24,6 +24,7 @@ limitations under the License.
 
 #include <algorithm>
 #include <cmath>
+#include <ctime>
 #include <iostream>
 #include <set>
 #include <stdexcept>
@@ -1927,7 +1928,8 @@ void lifted_sensor_limits_let_a_fourth_touch_into_a_column() {
 void midi_is_answered_at_once_with_the_times_asked_for() {
   auto& e = engine();
   changeNow(e, [](firmware::Instance& i) { i.setNrpn(254, 1); });
-  e.takeMidiOut();
+  // along with what an earlier test's boot is still sending
+  drained(e);
   double now = juce::Time::getMillisecondCounterHiRes();
   Engine::Timed notes[3] = { { { 0x90, 60, 100 }, 3, now - 9 }, { { 0x80, 60, 0 }, 3, now - 6 }, { { 0x90, 62, 100 }, 3, now - 3 } };
   CHECK(e.answerNow(notes, 3, 100000));
@@ -1981,7 +1983,8 @@ void ticks_answered_at_once_are_no_tempo() {
 void answering_at_once_and_the_firmwares_own_loop_take_turns() {
   auto& e = engine();
   changeNow(e, [](firmware::Instance& i) { i.setNrpn(254, 1); });
-  e.takeMidiOut();
+  // along with what an earlier test's boot is still sending
+  drained(e);
   int given = 0;
   for (int i = 0; i < 300; ++i) {
     double now = juce::Time::getMillisecondCounterHiRes();
@@ -2128,6 +2131,573 @@ void a_fresh_flash_starts_with_the_settings_given_and_a_saved_one_without() {
   e.takeMidiOut();
   std::this_thread::sleep_for(std::chrono::milliseconds(100));
   for (auto& m : e.takeMidiOut()) CHECK(!(m.size() == 3 && (m[0] & 0xf0) == 0xb0 && (m[1] == 100 || m[1] == 101)));
+}
+
+void a_reset_brings_back_the_first_settings_and_keeps_the_projects() {
+  auto& e = engine();
+  auto& f = e.firmware();
+  e.stop();
+  testFlash().deleteRecursively();
+  e.saveLive = true;
+  e.onFreshFlash = [&e] { configureMpe(e); };
+  e.start(128);
+  CHECK(waitFor([&f] { return f.bendRange() == 48; }));
+  // every setting the bridge reads by its NRPN, and those that have none
+  auto settings = [&] {
+    std::vector<int> all;
+    changeNow(e, [&](firmware::Instance& i) {
+      for (int p = 0; p < 300; ++p) all.push_back(i.nrpn(p));
+      for (int s = 0; s < 5; ++s) all.insert(all.end(), { i.switchAssignment(s), (int) i.switchBothSplits(s), i.switchCC(s, true), i.switchCC(s, false) });
+      auto range = i.pressureRange();
+      all.insert(all.end(), { range.start, range.full, i.shownSplit(), (int) i.calibrated() });
+    });
+    return all;
+  };
+  auto first = settings();
+  auto port = e.outputIdentifier();
+  auto message = f.audienceMessage(2);
+  changeNow(e, [](firmware::Instance& i) {
+    i.setNrpn(238, 97);
+    i.saveSequencerProject(4);
+    i.setNrpn(238, 143);
+    i.loadSequencerProject(4);
+    i.setNrpn(238, 111);
+    i.setBendRange(0, 7);
+    i.setNrpn(200, 1);
+    i.setNrpn(227, 3);
+    i.setAudienceMessage(2, "changed");
+    i.assignSwitch(1, 9);
+    i.setSwitchCC(3, true, 66);
+  });
+  CHECK(settings() != first && f.audienceMessage(2) == "changed");
+  auto stored = f.storedProject(4), played = f.currentProject();
+  // a pad held, and the sustain a tap on Switch 1 keeps on
+  e.takeMidiOut();
+  e.press(12, 5, 0.5f, 0.5f);
+  e.press(0, 3, 0.5f, 0.5f);
+  int noteOns = 0, noteOffs = 0;
+  bool sustained = false;
+  auto listen = [&] {
+    for (auto& m : e.takeMidiOut()) {
+      if (m.size() != 3) continue;
+      if ((m[0] & 0xf0) == 0x90 && m[2] > 0) ++noteOns;
+      if ((m[0] & 0xf0) == 0x80) ++noteOffs;
+      if ((m[0] & 0xf0) == 0xb0 && m[1] == 66) sustained = m[2] > 0;
+    }
+  };
+  CHECK(waitFor([&] { listen(); return noteOns == 1 && sustained; }));
+  e.resetSettings();
+  CHECK(waitFor([&] { listen(); return noteOffs == 1 && !sustained && f.bendRange() == 48; }));
+  CHECK(noteOns == 1 && !e.isTouched(12, 5) && !e.isTouched(0, 3));
+  CHECK(settings() == first);
+  // the tempo is the project's, which stays
+  CHECK(f.tempo() == 111);
+  CHECK(f.audienceMessage(2) == message);
+  CHECK(f.storedProject(4) == stored && f.currentProject() == played && f.loadedProject() == 4);
+  // the port stays open, still plays, and the settings are in the file at once
+  CHECK(e.hasVirtualPorts() && e.outputIdentifier() == port);
+  e.press(12, 5, 0.5f, 0.5f);
+  CHECK(waitFor([&] { listen(); return noteOns == 2; }));
+  e.release(12, 5);
+  juce::MemoryBlock saved;
+  CHECK(testFlash().getChildFile("flash-128.bin").loadFileAsData(saved));
+  e.stop();
+  testFlash().getChildFile("flash-128.bin").replaceWithData(saved.getData(), saved.getSize());
+  e.start(128);
+  CHECK(f.bendRange() == 48 && f.audienceMessage(2) == message && f.storedProject(4) == stored);
+  // out of a mode that sends no MIDI too
+  changeNow(e, [](firmware::Instance& i) { i.setNrpn(271, 1); });
+  CHECK(f.serialMode());
+  e.resetSettings();
+  CHECK(waitFor([&f] { return !f.serialMode() && f.bendRange() == 48; }));
+  e.onFreshFlash = nullptr;
+  e.saveLive = false;
+  e.stop();
+  testFlash().deleteRecursively();
+  e.start(128);
+}
+
+// what plays without a finger: a sequencer, an arpeggio and a note a switch on Legato holds
+void a_reset_leaves_no_note_sounding() {
+  auto& e = engine();
+  auto& f = e.firmware();
+  std::map<std::pair<int, int>, int> sounding;
+  int heard = 0;
+  bool stopped = false;
+  auto listen = [&] {
+    for (auto& m : e.takeMidiOut()) {
+      stopped = stopped || m[0] == 0xfc;
+      if (m.size() != 3) continue;
+      bool on = (m[0] & 0xf0) == 0x90 && m[2] > 0, off = (m[0] & 0xf0) == 0x80 || ((m[0] & 0xf0) == 0x90 && m[2] == 0);
+      if (on) sounding[{ m[0] & 0x0f, m[1] }] = 1, ++heard;
+      if (off) sounding.erase({ m[0] & 0x0f, m[1] });
+    }
+  };
+  // the sequencer, an arpeggio, a note held by Legato and an arpeggio held by Latch
+  for (int what = 0; what < 4; ++what) {
+    bool arpeggio = what != 0 && what != 2;
+    e.stop();
+    testFlash().deleteRecursively();
+    e.start(128);
+    e.takeMidiOut();
+    sounding.clear();
+    heard = 0;
+    stopped = false;
+    changeNow(e, [what, arpeggio](firmware::Instance& i) {
+      i.setNrpn(238, what == 3 ? 180 : 60);
+      if (what == 0) {
+        i.setNrpn(35, 4);
+        i.addSequencerNote(0, 0, 60, 3, 100, 64);
+        i.setSequencerNoteValue(0, 0, 0, firmware::Instance::NoteValue::length, 96);
+        i.playSequencer(0, true);
+      }
+      if (arpeggio) {
+        i.setNrpn(35, 1);
+        // the latched one a step every 28 ms, sooner than its note offs are all sent
+        if (what == 3) i.setNrpn(236, 7);
+        // an octave up too, which no finger holds
+        i.setNrpn(237, 1);
+      }
+      if (what >= 2) i.assignSwitch(3, what == 2 ? 8 : 9);
+    });
+    if (what >= 2) {
+      e.press(0, 3, 0.5f, 0.5f);
+      CHECK(waitFor([&e] { return e.firmware().cellHeld(0, 3); }));
+      e.release(0, 3);
+      CHECK(waitFor([&e] { return !e.firmware().cellHeld(0, 3) && e.firmware().led(0, 3).display != 0; }));
+    }
+    if (what > 0) e.press(6, 4, 0.5f, 0.5f);
+    CHECK(waitFor([&] { listen(); return heard > 0 && sounding.size() >= (arpeggio ? 2u : 1u); }));
+    if (what == 2) {
+      e.release(6, 4);
+      CHECK(waitFor([&e] { return !e.firmware().cellHeld(6, 4); }));
+      listen();
+      CHECK(!sounding.empty());
+    }
+    if (arpeggio) {
+      // more notes to let go of than are sent before the boot by themselves
+      for (int col = 7; col < 15; ++col) e.press(col, 4, 0.5f, 0.5f);
+      CHECK(waitFor([&e] { return e.firmware().cellHeld(14, 4); }));
+      if (what > 2) {
+        for (int col = 6; col < 15; ++col) e.release(col, 4);
+        CHECK(waitFor([&e] { return !e.firmware().cellHeld(14, 4) && !e.firmware().cellHeld(6, 4); }) && f.arpeggiating());
+      }
+    }
+    e.resetSettings();
+    changeNow(e, [](firmware::Instance&) {});
+    listen();
+    CHECK(sounding.empty());
+    int before = heard;
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    listen();
+    CHECK(heard == before && !f.arpeggiating());
+    // what follows the sequencer's clock told to stop
+    CHECK(stopped == (what == 0));
+    // nor does the sequencer play on once it's shown again
+    changeNow(e, [](firmware::Instance& i) { i.setNrpn(35, 4); });
+    CHECK(f.sequencerState(0).on && !f.sequencerState(0).running);
+  }
+  e.stop();
+  testFlash().deleteRecursively();
+  e.start(128);
+}
+
+// a pad caught between its touch and its note, whose note would otherwise start once all is let go
+// of
+void letting_go_waits_for_a_strike_being_measured() {
+  auto& e = engine();
+  e.stop();
+  testFlash().deleteRecursively();
+  e.start(128);
+  bool caught = false, held = true;
+  changeNow(e, [&](firmware::Instance& i) {
+    i.setSensor(6, 4, 2000, 2000, 900);
+    for (int loops = 0; loops < 1000 && !i.cellHeld(6, 4); ++loops) i.loopOnce();
+    caught = i.cellHeld(6, 4);
+    i.setSensor(6, 4, 0, 0, 0);
+    i.letGoOfEverything();
+    held = i.cellHeld(6, 4);
+  });
+  CHECK(caught && !held);
+}
+
+// a pad that never lets go, as while the firmware leaves its pads unread, holds the reset up only
+// briefly
+void letting_go_gives_up_on_a_held_pad() {
+  auto& e = engine();
+  e.stop();
+  testFlash().deleteRecursively();
+  e.start(128);
+  e.press(6, 4, 0.5f, 0.5f);
+  CHECK(waitFor([&e] { return e.firmware().cellHeld(6, 4); }));
+  double took = 0;
+  bool held = false;
+  changeNow(e, [&](firmware::Instance& i) {
+    double start = juce::Time::getMillisecondCounterHiRes();
+    i.letGoOfEverything();
+    took = juce::Time::getMillisecondCounterHiRes() - start;
+    held = i.cellHeld(6, 4);
+  });
+  CHECK(held && took > 150 && took < 1500);
+  e.release(6, 4);
+  CHECK(waitFor([&e] { return !e.firmware().cellHeld(6, 4); }));
+}
+
+// asleep, the firmware sends no MIDI, a note its sequencer started before that among what it owes
+void a_reset_wakes_a_sleeping_firmware() {
+  auto& e = engine();
+  e.stop();
+  testFlash().deleteRecursively();
+  e.start(128);
+  e.takeMidiOut();
+  changeNow(e, [](firmware::Instance& i) {
+    i.setNrpn(238, 30);
+    i.setNrpn(35, 4);
+    i.addSequencerNote(0, 0, 60, 3, 100, 64);
+    i.setSequencerNoteValue(0, 0, 0, firmware::Instance::NoteValue::length, 96);
+    i.playSequencer(0, true);
+  });
+  int ons = 0, offs = 0;
+  auto listen = [&] {
+    for (auto& m : e.takeMidiOut()) {
+      ons += (m[0] & 0xf0) == 0x90 && m[2] > 0;
+      offs += (m[0] & 0xf0) == 0x80;
+    }
+  };
+  CHECK(waitFor([&] { listen(); return ons > 0; }));
+  // SLEEP in Global Settings
+  for (auto [col, row] : { std::pair(0, 0), std::pair(15, 2) }) {
+    e.press(col, row, 0.5f, 0.5f);
+    CHECK(waitFor([&, col = col, row = row] { return e.firmware().cellHeld(col, row); }));
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    e.release(col, row);
+    CHECK(waitFor([&, col = col, row = row] { return !e.firmware().cellHeld(col, row); }));
+  }
+  Engine::Timed tick;
+  tick.bytes[0] = 0xfe;
+  tick.size = 1;
+  CHECK(waitFor([&] { return !e.answerNow(&tick, 1, 100000); }));
+  listen();
+  CHECK(ons > offs);
+  double start = juce::Time::getMillisecondCounterHiRes();
+  e.resetSettings();
+  CHECK(juce::Time::getMillisecondCounterHiRes() - start < 900);
+  listen();
+  CHECK(ons == offs);
+  CHECK(e.answerNow(&tick, 1, 100000));
+}
+
+// a sleep animation keeps the firmware in one loop until a touch ends it, and neither a stop, a
+// flash saved while it plays nor a reset waits for one
+void a_sleep_animation_ends() {
+  auto& e = engine();
+  e.stop();
+  testFlash().deleteRecursively();
+  e.start(128);
+  auto pad = [&e](int col, int row, int millis) {
+    e.press(col, row, 0.5f, 0.5f);
+    std::this_thread::sleep_for(std::chrono::milliseconds(millis));
+    e.release(col, row);
+    std::this_thread::sleep_for(std::chrono::milliseconds(120));
+  };
+  Engine::Timed tick;
+  tick.bytes[0] = 0xfe;
+  tick.size = 1;
+  auto ended = [&] { return e.answerNow(&tick, 1, 60000); };
+  // asleep, it doesn't answer either, but with every light off
+  auto plays = [&] {
+    if (ended()) return false;
+    for (int i = 0; i < 20; ++i) {
+      for (int col = 1; col < 17; ++col)
+        for (int row = 0; row < 8; ++row)
+          if (e.firmware().led(col, row).display != 0) return true;
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return false;
+  };
+  auto start = [&] {
+    // SLEEP tapped in Global Settings
+    pad(0, 0, 60);
+    pad(15, 2, 60);
+    CHECK(waitFor(plays));
+  };
+  // SLEEP held there for its settings, slid to STR
+  pad(0, 0, 60);
+  pad(15, 2, 1200);
+  e.press(5, 3, 0.5f, 0.5f);
+  std::this_thread::sleep_for(std::chrono::milliseconds(60));
+  e.press(6, 3, 0.5f, 0.5f);
+  e.release(5, 3);
+  std::this_thread::sleep_for(std::chrono::milliseconds(60));
+  e.release(6, 3);
+  std::this_thread::sleep_for(std::chrono::milliseconds(120));
+  pad(0, 0, 60);
+  start();
+  e.press(5, 5, 0.5f, 0.5f);
+  CHECK(waitFor(ended));
+  e.release(5, 5);
+  CHECK(waitFor([&e] { return !e.firmware().cellHeld(5, 5); }));
+
+  start();
+  double before = juce::Time::getMillisecondCounterHiRes();
+  e.stop();
+  CHECK(juce::Time::getMillisecondCounterHiRes() - before < 900);
+  e.start(128);
+  CHECK(waitFor(ended));
+
+  start();
+  before = juce::Time::getMillisecondCounterHiRes();
+  e.saveNow();
+  CHECK(juce::Time::getMillisecondCounterHiRes() - before < 900);
+  auto file = testFlash().getChildFile("flash-128.bin");
+  juce::MemoryBlock playing;
+  CHECK(file.loadFileAsData(playing));
+  e.stop();
+  juce::MemoryBlock stopped;
+  CHECK(file.loadFileAsData(stopped) && stopped != playing);
+  file.replaceWithData(playing.getData(), playing.getSize());
+  std::atomic<bool> booted { false };
+  std::thread boot([&] {
+    e.start(128);
+    booted = true;
+  });
+  bool byItself = waitFor([&] { return booted.load(); });
+  CHECK(byItself);
+  // so that a boot that stays in the animation fails the test instead of holding it up
+  while (!booted) {
+    e.firmware().endAnimation();
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  boot.join();
+  if (!byItself) {
+    e.stop();
+    testFlash().deleteRecursively();
+    e.start(128);
+    return;
+  }
+  CHECK(waitFor(ended));
+
+  // what only reads waits for its end
+  start();
+  // most of its time is spent waiting
+  auto worked = std::clock();
+  before = juce::Time::getMillisecondCounterHiRes();
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  double share = 1000.0 * (double) (std::clock() - worked) / CLOCKS_PER_SEC / (juce::Time::getMillisecondCounterHiRes() - before);
+  CHECK(share < 0.6);
+  // thousands of readings on, what's counted of them stays small, or it would run over after a
+  // while
+  CHECK(plays() && e.firmware().sensorReadings() > 0 && e.firmware().sensorReadings() <= 2048);
+  std::atomic<bool> looked { false }, changed { false }, reset { false };
+  e.onFirmware([&looked](firmware::Instance&) { looked = true; }, Engine::Ends::nothing);
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  CHECK(!looked && plays());
+  e.onFirmware([&changed](firmware::Instance&) { changed = true; });
+  CHECK(waitFor([&] { return changed.load(); }) && ended());
+  e.stop();
+  e.onReset = [&reset] { reset = true; };
+  e.start(128);
+  start();
+  e.resetSettings();
+  CHECK(reset && ended());
+  e.stop();
+  e.onReset = nullptr;
+  e.start(128);
+}
+
+// OS update mode sends no MIDI, so a note still on as it's switched on is let go of once it's left
+void a_reset_out_of_os_update_mode_lets_go_of_a_note() {
+  auto& e = engine();
+  e.stop();
+  testFlash().deleteRecursively();
+  e.start(128);
+  drained(e);
+  e.press(6, 4, 0.5f, 0.5f);
+  int on = 0, off = 0;
+  auto listen = [&] {
+    for (auto& m : e.takeMidiOut()) {
+      if (m.size() != 3) continue;
+      if ((m[0] & 0xf0) == 0x90 && m[2] > 0) ++on;
+      else if ((m[0] & 0xf0) == 0x80 || (m[0] & 0xf0) == 0x90) ++off;
+    }
+  };
+  CHECK(waitFor([&] { listen(); return on == 1; }));
+  changeNow(e, [](firmware::Instance& i) { i.setNrpn(271, 1); });
+  CHECK(e.firmware().serialMode() && off == 0);
+  e.resetSettings();
+  listen();
+  CHECK(on == 1 && off == 1 && !e.firmware().serialMode());
+}
+
+// a scrolling text goes on to its end whatever change waits, unless it's touched or everything is
+// reset
+void a_scrolling_text_isnt_cut_short() {
+  auto& e = engine();
+  e.stop();
+  testFlash().deleteRecursively();
+  e.start(128);
+  std::atomic<bool> changed { false };
+  auto show = [&] {
+    changed = false;
+    e.onFirmware([](firmware::Instance& i) {
+      i.setAudienceMessage(0, "A LONG LINE");
+      i.showAudienceMessage(0);
+    });
+    CHECK(waitFor([&e] { return e.firmware().animating(); }));
+    e.onFirmware([&changed](firmware::Instance&) { changed = true; });
+    std::this_thread::sleep_for(std::chrono::milliseconds(400));
+    CHECK(!changed && e.firmware().animating());
+  };
+  show();
+  e.press(5, 5, 0.5f, 0.5f);
+  double before = juce::Time::getMillisecondCounterHiRes();
+  CHECK(waitFor([&] { return changed.load(); }));
+  CHECK(juce::Time::getMillisecondCounterHiRes() - before < 500);
+  e.release(5, 5);
+  CHECK(waitFor([&e] { return !e.firmware().cellHeld(5, 5); }));
+  show();
+  before = juce::Time::getMillisecondCounterHiRes();
+  e.resetSettings();
+  CHECK(changed && juce::Time::getMillisecondCounterHiRes() - before < 900);
+  // nor does one started by a change just ahead of the reset hold it up
+  e.onFirmware([](firmware::Instance& i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    i.setAudienceMessage(0, "A LONG LINE");
+  });
+  e.onFirmware([](firmware::Instance& i) { i.setNrpn(19, 12); });
+  e.onFirmware([](firmware::Instance& i) { i.showAudienceMessage(0); });
+  before = juce::Time::getMillisecondCounterHiRes();
+  e.resetSettings();
+  CHECK(e.firmware().bendRange() != 12 && juce::Time::getMillisecondCounterHiRes() - before < 900);
+  // and once it's done, a text isn't cut short again
+  show();
+  e.press(5, 5, 0.5f, 0.5f);
+  CHECK(waitFor([&] { return changed.load(); }));
+  e.release(5, 5);
+  CHECK(waitFor([&e] { return !e.firmware().cellHeld(5, 5); }));
+}
+
+// what a settings screen shows first is no setting that a boot reads back
+void a_boot_shows_the_first_lights() {
+  auto& e = engine();
+  e.stop();
+  testFlash().deleteRecursively();
+  e.start(128);
+  for (auto [col, row] : { std::pair(0, 0), std::pair(1, 2) }) {
+    e.press(col, row, 0.5f, 0.5f);
+    std::this_thread::sleep_for(std::chrono::milliseconds(60));
+    e.release(col, row);
+    std::this_thread::sleep_for(std::chrono::milliseconds(120));
+  }
+  CHECK(waitFor([&e] { return e.firmware().scaleSelectShown(); }));
+  e.resetSettings();
+  CHECK(!e.firmware().scaleSelectShown());
+  // the switch chosen in Global Settings, and VIEW and a page of the settings screens, by their
+  // lights
+  auto tap = [&e](int col, int row, int millis = 0) {
+    e.press(col, row, 0.5f, 0.5f);
+    CHECK(waitFor([&] { return e.firmware().cellHeld(col, row); }));
+    if (millis > 0) std::this_thread::sleep_for(std::chrono::milliseconds(millis));
+    e.release(col, row);
+    CHECK(waitFor([&] { return !e.firmware().cellHeld(col, row); }));
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  };
+  auto lights = [&e] {
+    std::vector<int> all;
+    for (int col = 1; col < 17; ++col)
+      for (int row = 0; row < 8; ++row) all.push_back(e.firmware().led(col, row).color);
+    return all;
+  };
+  auto shown = [&] {
+    std::vector<std::vector<int>> screens;
+    tap(0, 7);
+    screens.push_back(lights());
+    tap(0, 7);
+    tap(0, 0);
+    tap(15, 2, 1200);
+    screens.push_back(lights());
+    tap(0, 0);
+    return screens;
+  };
+  int chosen = e.firmware().selectedSwitch();
+  auto first = shown();
+  tap(0, 7);
+  tap(2, 5);
+  tap(0, 7);
+  tap(0, 0);
+  tap(7, 2);
+  tap(15, 2, 1200);
+  tap(8, 5);
+  tap(8, 4);
+  tap(8, 3);
+  tap(0, 0);
+  CHECK(e.firmware().selectedSwitch() != chosen);
+  auto turned = shown();
+  CHECK(turned[0] != first[0] && turned[1] != first[1]);
+  e.resetSettings();
+  CHECK(e.firmware().selectedSwitch() == chosen);
+  CHECK(shown() == first);
+}
+
+// what the caller does next comes after the note offs and the boot
+void a_reset_is_done_when_it_returns() {
+  auto& e = engine();
+  e.stop();
+  testFlash().deleteRecursively();
+  std::atomic<int> resets { 0 };
+  e.onReset = [&resets] { ++resets; };
+  e.start(128);
+  changeNow(e, [](firmware::Instance& i) { i.assignSwitch(3, 9); });
+  e.press(6, 4, 0.5f, 0.5f);
+  CHECK(waitFor([&e] { return e.firmware().cellHeld(6, 4); }));
+  // the reset waits behind this one
+  e.onFirmware([](firmware::Instance&) { std::this_thread::sleep_for(std::chrono::milliseconds(50)); });
+  e.resetSettings();
+  CHECK(resets == 1 && !e.firmware().cellHeld(6, 4) && e.firmware().switchAssignment(3) != 9);
+  e.stop();
+  e.onReset = nullptr;
+  e.start(128);
+}
+
+// a switch on the MIDI clock starts off after a boot, so its clock has ended too: after a reset,
+// with a Stop for what follows it, and after a start
+void a_boot_ends_the_midi_clock_a_switch_runs() {
+  auto& e = engine();
+  int ticks = 0, stops = 0;
+  auto listen = [&] {
+    for (auto& m : e.takeMidiOut()) {
+      ticks += m[0] == 0xf8;
+      stops += m[0] == 0xfc;
+    }
+  };
+  for (bool reset : { true, false }) {
+    e.stop();
+    testFlash().deleteRecursively();
+    e.start(128);
+    changeNow(e, [](firmware::Instance& i) { i.assignSwitch(3, 16); });
+    e.takeMidiOut();
+    ticks = stops = 0;
+    e.press(0, 3, 0.5f, 0.5f);
+    CHECK(waitFor([&] { listen(); return ticks > 2; }));
+    e.release(0, 3);
+    CHECK(waitFor([&e] { return !e.firmware().cellHeld(0, 3); }));
+    if (reset) e.resetSettings();
+    else {
+      e.stop();
+      e.start(128);
+    }
+    changeNow(e, [](firmware::Instance&) {});
+    listen();
+    CHECK(stops == (reset ? 1 : 0));
+    ticks = 0;
+    // some seven ticks' time
+    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    listen();
+    CHECK(ticks == 0);
+  }
+  e.stop();
+  testFlash().deleteRecursively();
+  e.start(128);
 }
 
 void an_engine_without_ports_opens_none_and_keeps_its_flash_out_of_files() {
@@ -2534,6 +3104,9 @@ void clockAt(Engine& e, double bpm, int ticks, bool start) {
 
 void a_copy_booted_again_forgets_the_clock_it_followed() {
   auto& e = engine();
+  e.stop();
+  testFlash().deleteRecursively();
+  e.start(128);
   // until the firmware follows it away from the 120 it boots with: a busy machine's late ticks can
   // keep its average from settling on 100, and what's checked is what a boot forgets
   clockAt(e, 100, 48, true);
@@ -3070,6 +3643,17 @@ Suite bridge("Firmware bridge", {
   { "the_bridge_releases_a_latch_switched_on", the_bridge_releases_a_latch_switched_on },
   { "the_bridge_reports_which_foot_switches_latch", the_bridge_reports_which_foot_switches_latch },
   { "lifted_sensor_limits_let_a_fourth_touch_into_a_column", lifted_sensor_limits_let_a_fourth_touch_into_a_column },
+  { "a_reset_brings_back_the_first_settings_and_keeps_the_projects", a_reset_brings_back_the_first_settings_and_keeps_the_projects },
+  { "a_reset_leaves_no_note_sounding", a_reset_leaves_no_note_sounding },
+  { "letting_go_waits_for_a_strike_being_measured", letting_go_waits_for_a_strike_being_measured },
+  { "letting_go_gives_up_on_a_held_pad", letting_go_gives_up_on_a_held_pad },
+  { "a_reset_wakes_a_sleeping_firmware", a_reset_wakes_a_sleeping_firmware },
+  { "a_sleep_animation_ends", a_sleep_animation_ends },
+  { "a_reset_out_of_os_update_mode_lets_go_of_a_note", a_reset_out_of_os_update_mode_lets_go_of_a_note },
+  { "a_scrolling_text_isnt_cut_short", a_scrolling_text_isnt_cut_short },
+  { "a_boot_shows_the_first_lights", a_boot_shows_the_first_lights },
+  { "a_reset_is_done_when_it_returns", a_reset_is_done_when_it_returns },
+  { "a_boot_ends_the_midi_clock_a_switch_runs", a_boot_ends_the_midi_clock_a_switch_runs },
   { "midi_is_answered_at_once_with_the_times_asked_for", midi_is_answered_at_once_with_the_times_asked_for },
   { "ticks_answered_at_once_are_no_tempo", ticks_answered_at_once_are_no_tempo },
   { "answering_at_once_and_the_firmwares_own_loop_take_turns", answering_at_once_and_the_firmwares_own_loop_take_turns },

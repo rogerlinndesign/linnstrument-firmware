@@ -75,6 +75,18 @@ public:
     midiClockMessageCount = 0;
     initialMidiClockMessageCount = 0;
     receivedSongPositionPointer = false;
+    // and the clock a switch runs, whose switch starts off
+    standaloneMidiClockRunning = false;
+    // nor which lights, switch, channels, page, row or color a settings screen shows
+    lightSettings = LIGHTS_MAIN;
+    switchSelect = SWITCH_FOOT_L;
+    midiChannelSelect = MIDICHANNEL_MAIN;
+    limitsForYConfigState = 1;
+    limitsForZConfigState = 2;
+    limitsForVelocityConfigState = 1;
+    sleepConfigState = 1;
+    guitarTuningRowNum = 0;
+    customLedColor = COLOR_GREEN;
     // and the parameter a data entry would change, which another engine's MIDI selected
     lastRpnMsb = 127;
     lastRpnLsb = 127;
@@ -101,7 +113,19 @@ public:
       memcpy(dueFlashStorage.storage, flashImage.data(), LINN_FAKE_FLASH_SIZE);
     }
 
+    // an animation that played when the flash was saved starts again within setup(), which only a
+    // touch ends
+    booting = true;
+    readings = 0;
+    host::setSensorReadHook([] {
+      if (++readings < busyReadings) return;
+      // every so many from here on, however many hours an animation plays
+      readings = busyReadings - 64;
+      if (booting) endNow();
+      else if (whileBusy) whileBusy();
+    });
     setup();
+    booting = false;
 
     // a screen presses every cell alike, so the bias that evens out an instrument's sensor
     // (Z_BIAS in ls_sensor.ino) would only make some cells weaker than others
@@ -141,8 +165,11 @@ public:
   }
 
   void loopOnce() override {
+    readings = 0;
     loop();
   }
+  void setWhileBusy(std::function<void()> act) override { whileBusy = std::move(act); }
+  void endAnimation() override { endNow(); }
 
   int cellsPerScan() override {
     return CELLCOUNT;
@@ -359,6 +386,8 @@ public:
     updateDisplay();
   }
   bool animating() override { return animationActive; }
+  bool sleepAnimating() override { return Device.sleepAnimationActive; }
+  int sensorReadings() override { return readings; }
   bool sequencerLegendShown() override { return legendVisible; }
   int drumNote(int split, int drum) override { return Project.sequencer[split].seqDrumNotes[drum]; }
   void setDrumNote(int split, int drum, int note) override {
@@ -541,6 +570,34 @@ public:
       }
     }
     updateSwitchLeds();
+  }
+
+  void letGoOfEverything() override {
+    auto loopUntil = [this](unsigned long most, auto done) {
+      for (unsigned long start = millis(); !done() && calcTimeDelta(millis(), start) < most;) loopOnce();
+    };
+    // in OS update mode and asleep, it sends nothing
+    if (Device.serialMode) switchSerialMode(false);
+    if (displayMode == displaySleep) setDisplayMode(displayNormal);
+    lastTouchMoment = millis();
+    // a pad just touched starts its note once its strike is measured
+    loopUntil(200, [] { return cellsTouched == 0; });
+    sequencersTurnOff(false);
+    standaloneMidiClockStop();
+    for (byte split = 0; split < NUMSPLITS; ++split) {
+      for (byte sw = 0; sw <= SWITCH_FOOT_B; ++sw) {
+        byte assignment = Global.switchAssignment[sw];
+        if (assignment != ASSIGNED_SUSTAIN && assignment != ASSIGNED_CC_65) continue;
+        if (switchState[sw][split]) performSwitchAssignmentOff(sw, assignment, split);
+      }
+      // first what an arpeggiator would play on from, then every note still on, whatever played it
+      noteTouchMapping[split].initialize(split);
+      for (byte channel = 1; channel <= 16; ++channel)
+        for (byte note = 0; note < 128; ++note)
+          while (lastValueMidiNotesOn[split][note][channel - 1] > 0) midiSendNoteOff(split, note, channel);
+    }
+    // notes go out more than 2 ms apart, so a full queue takes nearly 3 s
+    loopUntil(3000, [] { return midiOutQueue.empty(); });
   }
 
   // as TouchInfo::refreshZ() reads a playing cell, whose Z_BIAS is neutral here
@@ -1140,9 +1197,20 @@ private:
     if (serialSink) serialSink(data, length);
   }
   static firmware::SerialSink serialSink;
+  static void endNow() {
+    if (animationActive || Device.sleepAnimationActive) stopAnimation = true;
+  }
+  // more than any loop() reads that isn't an animation's
+  static constexpr int busyReadings = 2048;
+  static std::atomic<int> readings;
+  static bool booting;
+  static std::function<void()> whileBusy;
 };
 
 firmware::SerialSink Copy::serialSink;
+std::atomic<int> Copy::readings { 0 };
+bool Copy::booting = false;
+std::function<void()> Copy::whileBusy;
 
 static Copy copy;
 static const bool added = (firmware::add(&copy), true);

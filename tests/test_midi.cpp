@@ -195,3 +195,18 @@ TEST(nrpn_query_answers_the_channel_pressure_source) {
     CHECK_EQ(out[8] * 128 + out[11], loudnessSourceFirst);
   }
 }
+
+// a loop that asks for room more often than a byte drains still sees the port's buffer empty
+TEST(the_write_buffer_drains_however_often_its_room_is_asked) {
+  linn::reset();
+  host::advanceMicros(10000);
+  CHECK_EQ(Serial.availableForWrite(), 64);
+  uint8_t full[64] = {};
+  Serial.write(full, sizeof full);
+  CHECK_EQ(Serial.availableForWrite(), 0);
+  for (int us = 0; us < 320; ++us) {
+    host::advanceMicros(1);
+    Serial.availableForWrite();
+  }
+  CHECK_EQ(Serial.availableForWrite(), 32);
+}

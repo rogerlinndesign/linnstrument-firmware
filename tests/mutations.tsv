@@ -256,3 +256,4 @@ midi_note_ons_keep_a_gap_unless_lifted	ls_midi.ino	      if (inMsgIndex == 1 && 
 midi_note_ons_keep_a_gap_unless_lifted	ls_midi.ino	        additionalInterval = 2000;	        additionalInterval = 0;
 midi_note_offs_keep_a_gap_on_both_sides_unless_lifted	ls_midi.ino	nextByte == MIDINoteOff || lastType == MIDINoteOff))	lastType == MIDINoteOff))
 midi_note_offs_keep_a_gap_on_both_sides_unless_lifted	ls_midi.ino	nextByte == MIDINoteOff || lastType == MIDINoteOff))	nextByte == MIDINoteOff))
+the_write_buffer_drains_however_often_its_room_is_asked	tests/support/arduino_mock.cpp	lastOutDrain += drained * 10;	lastOutDrain = now;
