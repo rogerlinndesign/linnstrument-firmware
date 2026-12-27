@@ -16,9 +16,9 @@ Three ways in
    https://uwyn.com/linnstrument/ in Chrome, Edge or Firefox (Safari has no MIDI for web pages),
    allow MIDI when the browser asks, open one of the pages and pick the instrument at the top
    right. [examples/README.md](examples/README.md) describes them, and how to run them from a
-   copy of this repository instead. They work with the current release,
-   2.3.4. The next firmware, 2.4.0, isn't released yet and adds model detection, faster lighting
-   and text. Until then, the connection panel tells you what's waiting for it.
+   copy of this repository instead. They work best with the current release,
+   2.4.0, which added model detection, faster lighting and text. They work with older firmware
+   too, and the connection panel then tells you what needs 2.4.0.
 
 2. **Change the firmware without installing anything.** Claude Code on the web edits the
    firmware on a branch in the cloud. Every push is compiled by GitHub Actions, which attaches

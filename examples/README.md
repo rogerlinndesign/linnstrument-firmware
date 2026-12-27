@@ -16,15 +16,15 @@ Here's how to get started:
 3. Open one of the three pages. The instrument is found by its name, and the dot and label at
    the top right open the connection panel, with the status and the MIDI ports.
 
-The pages work with firmware 2.3.4, the current release. The next firmware, 2.4.0, isn't
-released yet, and it adds things the pages use when it's there. On 2.3.4 the header reads
-"LinnStrument, 2.3.4 or earlier" with a green dot, and:
+The pages use everything that firmware 2.4.0, the current release, added for them. They work
+with older firmware too. On 2.3.4 the header reads "LinnStrument, 2.3.4 or earlier" with a green
+dot, and:
 
 * The pages can't ask the instrument which model it is, so the connection panel opens with a
   model picker. A LinnStrument 128 owner picks 128 there once, and the page remembers it.
 * The designer lights the cells one by one, which is slower to repaint the whole surface.
-* The console's text controls wait for 2.4.0, with a line saying why.
-* The settings editor marks the settings that only 2.4.0 has (model, firmware version, build,
+* The console's text controls are off, with a line saying that they need 2.4.0.
+* The settings editor marks the settings that 2.4.0 added (model, firmware version, build,
   calibrated, the notes left out of the rows, and which touch a shared channel's pressure follows)
   as needing it.
 

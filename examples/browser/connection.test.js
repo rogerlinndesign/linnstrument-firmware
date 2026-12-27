@@ -43,7 +43,7 @@ test("the firmware line reports the version, or that the firmware is too old for
   assert.equal(connection.versionText(240), "2.4.0");
   assert.equal(connection.versionText(240, 75), "2.4.0 build 75");
   assert.equal(connection.versionText(234, 74), "2.3.4 build 74");
-  assert.match(connection.firmwareText({ version: null, firmwareOld: true }), /2\.3\.4, the current release, or earlier/);
+  assert.match(connection.firmwareText({ version: null, firmwareOld: true }), /2\.3\.4 or earlier.*2\.4\.0, the current release/);
 });
 
 test("the status line in the panel says what to do", () => {

@@ -262,8 +262,8 @@ NRPN 299 is a query. You send it with the number of another parameter as its val
 instrument replies with that parameter and its current value, on the channel the query came
 from. Read-only parameters for scripts exist since firmware 2.4.0, and so do CC 25 to 29
 (painted runs and text). 272 answers with the model, 200 or 128. 273 answers with the firmware
-version, for example 240 for firmware 2.4.0 (240.075 on the instrument's screen), and 274 with
-its build, 75 for that same firmware. 275 answers with 1 when the instrument has been calibrated
+version, for example 240 for firmware 2.4.0 (240.077 on the instrument's screen), and 274 with
+its build, 77 for that same firmware. 275 answers with 1 when the instrument has been calibrated
 and 0 when it hasn't, in which case X and Y come from the default calibration and are less
 exact. An older firmware answers none of these four. Together with 245, which answers whether
 the mode is on, a script can find out what it's talking to before it sends anything else. The

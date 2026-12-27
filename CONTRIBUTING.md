@@ -61,7 +61,7 @@ stay until you decide to push them:
 6. Before the first flash, read "What is safe and what is not": how to go
    back, and what to save first.
 7. Flash it in one of two ways. Either put the Updater and the named copy
-   the build wrote, `build/linnstrument-firmware-240.075-` followed by the
+   the build wrote, `build/linnstrument-firmware-241.078-` followed by the
    commit, in a new folder and check the firmware name the Updater shows
    ("Flashing and testing on the instrument"). Or tap Global Settings, then
    OS Update, and tell the assistant it may run
@@ -188,7 +188,7 @@ There are three ways to build, and they all produce the same firmware:
    `build/arduino.sam.arduino_due_x/`.
 2. **Command line.** `go run ./tools/linnstrument build` runs arduino-cli and
    writes the `.bin` into `build/`, together with a copy named after the
-   version and the commit, such as `linnstrument-firmware-240.075-1a2b3c4.bin`,
+   version and the commit, such as `linnstrument-firmware-241.078-1a2b3c4.bin`,
    with `-modified` added when the change isn't committed yet. That copy is
    the one to give the Updater. Once the core has been compiled, this takes
    about ten seconds. See "What to install".
@@ -199,9 +199,9 @@ There are three ways to build, and they all produce the same firmware:
    prebuilt `linnstrument` tool binaries for Linux, Windows and macOS, the
    Virtual LinnStrument for Apple silicon Macs, and a screenshot of it
    running. Every artifact is named after the firmware version and the commit,
-   for example `linnstrument-firmware-240.075-1a2b3c4` for the firmware,
-   `virtual-linnstrument-macos-240.075-1a2b3c4.zip` for the app and
-   `virtual-linnstrument-240.075-1a2b3c4.png` for the screenshot. The tool
+   for example `linnstrument-firmware-241.078-1a2b3c4` for the firmware,
+   `virtual-linnstrument-macos-241.078-1a2b3c4.zip` for the app and
+   `virtual-linnstrument-241.078-1a2b3c4.png` for the screenshot. The tool
    tells you the same with `./linnstrument-macos version`, and the app in its
    window title and status line. Note that downloading needs a GitHub login,
    and GitHub keeps artifacts for 90 days by default. Only a run with a green
@@ -216,8 +216,8 @@ There are three ways to build, and they all produce the same firmware:
         alt="The Artifacts list at the bottom of an Actions run">
 
 A build of `master`, or of a branch made from it, is the development version
-of the next release. This means the instrument reports version 2.4.0 and
-carries every change made since 2.3.4, not only yours.
+of the next release. This means the instrument reports version 2.4.1 and
+carries every change made since 2.4.0, not only yours.
 
 Apple is ending Rosetta after macOS 27, so the GitHub Actions build is the
 reliable long-term path on Macs.
@@ -248,7 +248,7 @@ table in midi.md against the firmware) and
 Virtual LinnStrument on macOS. `tools/ci-linux.sh` runs the test, build and
 tool jobs in an x86_64 Ubuntu container with Docker, so that you can check a
 change on Linux before pushing it. `tools/build-name.sh` prints the name
-those builds carry, such as `240.075-1a2b3c4`.
+those builds carry, such as `241.078-1a2b3c4`.
 
 
 `go run ./tools/linnstrument serve` serves the browser pages in
@@ -291,7 +291,7 @@ What is safe and what is not
 * The official firmware is always at hand: the Updater download carries it
   (see "Flashing and testing on the instrument"). Keep the downloaded zip.
   Going back is running an Updater freshly unzipped from it, with no other
-  `.bin` beside it, and checking that its confirmation line says `2.3.4`. With
+  `.bin` beside it, and checking that its confirmation line says `2.4.0`. With
   the tool installed, also keep a `go run ./tools/linnstrument backup` file
   from before the first flash.
 * Going back to an older firmware after a change to the settings layout
@@ -342,7 +342,7 @@ the Windows app asks for one. The downloads differ:
 * **Mac.** The zip holds only `LinnStrument Updater.app`, with the release's
   firmware built in.
 * **Windows.** The zip holds a folder with `LinnStrument Updater.exe`, a
-  `tools` folder and the release's `linnstrument-firmware-2.3.4.bin`.
+  `tools` folder and the release's `linnstrument-firmware-2.4.0.bin`.
 
 To flash your own build, make a new folder for it and add your `.bin`, keeping
 its name: the one from the Actions download, or the named copy a local build
@@ -353,7 +353,7 @@ writes into `build/`.
   unzipped with the `.bin` put beside it there: macOS runs a downloaded app
   that never left that spot from a hidden copy, which does not see the file.
 * **Windows.** Copy the contents of the unzipped folder into the new folder,
-  without its `linnstrument-firmware-2.3.4.bin`.
+  without its `linnstrument-firmware-2.4.0.bin`.
 
 Keep the downloaded zip for going back. When a new build replaces an older
 one, delete the older `.bin` from the folder first. Then:
@@ -364,7 +364,7 @@ one, delete the older `.bin` from the folder first. Then:
 2. Open the Updater from your new folder and click Update Firmware.
 3. Read the line "You're about to upgrade LinnStrument using firmware ...".
    It names the file without its `linnstrument-firmware-` prefix, so a build
-   from Actions shows `240.075-` followed by the commit. If it shows `2.3.4`,
+   from Actions shows `241.078-` followed by the commit. If it shows `2.4.0`,
    the Updater did not find your file: quit and check the folder. If the file
    is there, you are most likely running the app where it was unzipped: drag
    it into the folder with Finder and open it from there.
@@ -495,7 +495,7 @@ Here are a few prompts that work as they are, and you can adapt them to your
 own change. The third one needs the terminal or VS Code setup, since on the
 web the assistant pushes instead of compiling:
 
-> I am on a LinnStrument 200 with firmware 2.3.4, on the branch
+> I am on a LinnStrument 200 with firmware 2.4.0, on the branch
 > dev/me-played-colour. Read CLAUDE.md and CONTRIBUTING.md and tell me in a
 > few lines how a change gets from here onto my instrument.
 
@@ -516,7 +516,7 @@ Describe behaviour, not code. For instance, these are good briefs:
 
 > When the low row is set to Strum and I release a note on the right split
 > while holding one on the left, the right note keeps sounding. It should stop.
-> I am on a LinnStrument 200 with firmware 2.3.4.
+> I am on a LinnStrument 200 with firmware 2.4.0.
 
 > Add a fourth Pressure Sensitivity choice, more sensitive than High.
 

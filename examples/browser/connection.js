@@ -37,7 +37,7 @@ limitations under the License.
     if (!info.input || !info.output) return { text: "Choose MIDI ports", state: "" };
     if (info.model) return { text: "LinnStrument " + info.model, state: "on" };
     if (info.silent) return { text: "No answer", state: "" };
-    // 2.3.4 is the current release, so a firmware before 2.4.0 is connected and working, not a fault
+    // a firmware before 2.4.0 is connected and working, not a fault
     if (info.firmwareOld) return { text: "LinnStrument, 2.3.4 or earlier", state: "on" };
     return { text: info.input, state: "ready" };
   }
@@ -58,7 +58,7 @@ limitations under the License.
 
   // The firmware answers queries in the order they came and only 2.4.0 or later knows the model's
   // NRPN, so a mode answer without a model answer by the end of the wait means an older one.
-  const OLD_FIRMWARE = "Firmware 2.3.4, the current release, or earlier: everything but text works. 2.4.0, in testing, adds model detection, faster lighting and text";
+  const OLD_FIRMWARE = "Firmware 2.3.4 or earlier: everything but text works. 2.4.0, the current release, adds model detection, faster lighting and text";
   function firmwareText(info) {
     if (info.firmwareOld) return OLD_FIRMWARE;
     return info.version ? "Firmware " + info.version : "";

@@ -176,7 +176,7 @@ Using it
   `send B0 63 02 B0 62 2B B0 06 02 B0 26 10` asks for the model and `received 1` prints the
   NRPN 272 answer.
 * `tools/virtual/build-release.sh TAG` builds the app from an older release of the firmware, for
-  example `2.3.4`, the version customers still run. The tag's sketch goes in a worktree under
+  example `2.3.4`, the last one before 2.4.0. The tag's sketch goes in a worktree under
   `build/virtual-TAG/src` with this checkout's app, mocks and Go module copied in, and the binary
   path is printed last. Pages and scripts then see what that firmware does with their MIDI. For
   instance, 2.3.4 answers no query for the model, so the pages' old-firmware path shows. The
