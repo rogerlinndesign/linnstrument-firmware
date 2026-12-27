@@ -174,6 +174,10 @@ public:
     }
   };
   virtual SplitMidi splitMidi(int split) = 0;
+  // whether a finger bends a split with the low row now, when no note of it sends bends as it moves
+  // and the low row's are sent on its main channel alone, or on each of its channels with that one
+  // off
+  virtual bool lowRowBends(int split) = 0;
   // the tempo in beats per minute that the arpeggiator and the sequencer play at, tapped, set over
   // MIDI or followed from a MIDI clock
   virtual int tempo() = 0;

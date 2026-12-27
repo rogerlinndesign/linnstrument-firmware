@@ -351,6 +351,7 @@ M = [
  ('Engine.cpp', '  if (!flashInFile) return;\n', '', 'engine_without_ports'),
  ('Engine.cpp', '      if (flashTaken.wait(5)) return takenFlash;', '      if (flashTaken.wait(5)) return {};', 'engine_without_ports'),
  ('Firmware/FirmwareInstance.inc', '    midiClockStatus = midiClockOff;\n', '', 'forgets_the_clock'),
+ ('Firmware/FirmwareInstance.inc', 'validSplit(split) && isLowRowBendActive(split)', 'validSplit(split) && isLowRowBendActive(LEFT)', 'when_the_low_row_bends'),
  ('Firmware/FirmwareInstance.inc', '    fxd4CurrentTempo = FXD4_FROM_INT(120);\n', '', 'forgets_the_clock'),
  ('Firmware/FirmwareInstance.inc', '    lastNrpnMsb = 127;\n    lastNrpnLsb = 127;\n', '', 'forgets_the_clock'),
  ('Firmware/FirmwareInstance.inc', '    lastRpnMsb = 127;\n    lastRpnLsb = 127;\n', '', 'forgets_the_clock'),

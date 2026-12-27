@@ -289,6 +289,38 @@ void the_bridge_reads_a_screens_values_and_the_small_font() {
   CHECK(e.firmware().settingsColor() == 5);
 }
 
+// while a finger is on the low row of a split that has it on Bend, and for that split alone
+void the_bridge_tells_when_the_low_row_bends() {
+  auto& e = engine();
+  auto& f = e.firmware();
+  int shown = f.shownSplit();
+  changeNow(e, [](firmware::Instance& i) {
+    i.setNrpn(201, 0);
+    i.setNrpn(34, 0);
+  });
+  auto bends = [&f](int split) { return f.lowRowBends(split); };
+  e.press(3, 0, 0.5f, 0.5f);
+  CHECK(waitFor([&f] { return f.cellHeld(3, 0); }));
+  CHECK(!bends(0));
+  e.release(3, 0);
+  CHECK(waitFor([&f] { return !f.cellHeld(3, 0); }));
+  for (int split : { 0, 1 }) {
+    changeNow(e, [split](firmware::Instance& i) {
+      i.setNrpn(201, split);
+      i.setNrpn(34 + 100 * split, 5);
+    });
+    e.press(3, 0, 0.5f, 0.5f);
+    CHECK(waitFor([&] { return bends(split); }));
+    CHECK(!bends(1 - split) && !bends(2));
+    e.release(3, 0);
+    CHECK(waitFor([&] { return !bends(split); }));
+  }
+  changeNow(e, [&](firmware::Instance& i) {
+    for (int split : { 0, 1 }) i.setNrpn(34 + 100 * split, 0);
+    i.setNrpn(201, shown);
+  });
+}
+
 // each split's special feature read back as it was set: the arpeggiator, CC faders, strum, the
 // sequencer and none
 void the_bridge_reads_each_splits_special_feature() {
@@ -3717,6 +3749,7 @@ Suite surface("The surface", {
 Suite pace("The instrument's pace", {
   { "a_scan_takes_as_long_as_on_the_instrument", a_scan_takes_as_long_as_on_the_instrument },
   { "the_engine_scans_at_the_instruments_rate", the_engine_scans_at_the_instruments_rate },
+  { "the_bridge_tells_when_the_low_row_bends", the_bridge_tells_when_the_low_row_bends },
   { "the_bridge_reads_each_splits_special_feature", the_bridge_reads_each_splits_special_feature },
   { "the_bridge_lets_go_of_every_note_of_both_splits", the_bridge_lets_go_of_every_note_of_both_splits },
 });

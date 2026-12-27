@@ -423,6 +423,7 @@ public:
       for (int row = 0; row < NUMROWS; ++row) read.noteChannels.push_back((s.midiChanPerRow - 1 + row) % 16 + 1);
     return read;
   }
+  bool lowRowBends(int split) override { return validSplit(split) && isLowRowBendActive(split); }
   std::vector<int> noteChannels(int split) override {
     auto& s = Split[split];
     switch (s.midiMode) {
