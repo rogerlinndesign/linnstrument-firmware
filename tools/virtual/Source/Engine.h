@@ -80,9 +80,10 @@ public:
   void setStrike(int strength) { strike = juce::jlimit(1, 12, strength); }
   // the firmware takes its velocity samples right after each other when it first reads a touch,
   // and here they all see the Z of that scan, so the velocity of a strike only depends on the
-  // level it lands at. The softest lands just over the touch threshold (DEFAULT_SENSOR_LO_Z) and
-  // the hardest gets a velocity of 127.
-  static double strikeLevel(int strength) { return 150.0 * std::pow(1100.0 / 150.0, (strength - 1) / 11.0); }
+  // level it lands at. The firmware takes three quarters of a raw Z on a 200 and more on a 128
+  // (DEFAULT_SENSOR_SENSITIVITY_Z), so its touch threshold (DEFAULT_SENSOR_LO_Z) is a raw 160 at
+  // most, which the softest lands just over. The hardest gets a velocity of 127.
+  static double strikeLevel(int strength) { return juce::jmax(165.0, 150.0 * std::pow(1100.0 / 150.0, (strength - 1) / 11.0)); }
   // the firmware's pass over the cells drifts against these scans, since it reads a new touch
   // several times in a row, so a strike stays at its level for two scans to be sure that it's read
   static constexpr int landingScans = 2;

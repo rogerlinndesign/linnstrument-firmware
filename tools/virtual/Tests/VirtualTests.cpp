@@ -1835,6 +1835,16 @@ void a_strike_sets_the_velocity_whatever_the_pressure() {
   CHECK(firm == light);
 }
 
+// each strike is a touch by itself, so that its velocity is measured before its pressure rises
+void the_softest_strike_is_felt_at_once() {
+  auto& e = engine();
+  for (int strength : { 1, 2 }) CHECK(velocityOf(e, 1 + strength, 3, strength, (int) Engine::strikeLevel(strength)) > 0);
+  for (int c : { 2, 3 }) e.release(c, 3);
+  std::this_thread::sleep_for(std::chrono::milliseconds(80));
+  e.setStrike(10);
+  e.setPressure(600);
+}
+
 void every_cell_strikes_alike() {
   auto& e = engine();
   int last = e.columnCount() - 1;
@@ -3660,6 +3670,7 @@ Suite bridge("Firmware bridge", {
   { "nothing_is_answered_at_once_while_the_firmware_is_busy", nothing_is_answered_at_once_while_the_firmware_is_busy },
   { "lifted_midi_note_gaps_send_back_to_back_notes_together", lifted_midi_note_gaps_send_back_to_back_notes_together },
   { "a_strike_sets_the_velocity_whatever_the_pressure", a_strike_sets_the_velocity_whatever_the_pressure },
+  { "the_softest_strike_is_felt_at_once", the_softest_strike_is_felt_at_once },
   { "every_cell_strikes_alike", every_cell_strikes_alike },
   { "letting_go_lowers_the_pressure_before_the_note_ends", letting_go_lowers_the_pressure_before_the_note_ends },
   { "a_soft_press_rises_slowly_and_a_hard_one_at_once", a_soft_press_rises_slowly_and_a_hard_one_at_once },
