@@ -357,7 +357,7 @@ struct __attribute__ ((packed)) TouchInfo {
   int32_t fxdPrevTimbre:32;                  // used to average out the rate of change of the timbre
   signed char note:8;                        // note from 0 to 127, -1 meaning it's unassigned
   signed char channel:8;                     // channel from 1 to 16, -1 meaning it's unassigned
-  signed char octaveOffset:8;                // the octave offset when the note started, since this can change during playing
+  signed char transposeOffset:8;             // the octave and pitch transpose when the note started, since these can change during playing
   byte phantomCol1:5;                        // stores the col 1 of a rectangle that possibly has a phantom touch
   byte phantomRow1:3;                        // stores the row 1 of a rectangle that possibly has a phantom touch
   byte phantomCol2:5;                        // stores the col 2 of a rectangle that possibly has a phantom touch

@@ -116,3 +116,46 @@ TEST(lowrow_transpose_hides_the_note_lights_under_it) {
     CHECK_EQ(litBesideTransposeCenter(), 0);
   }
 }
+
+static int playedLit() {
+  int lit = 0;
+  for (byte row = 1; row < NUMROWS; ++row)
+    for (byte col = 1; col < NUMCOLS; ++col)
+      if (getLedColor(col, row, LED_LAYER_PLAYED) != COLOR_OFF) ++lit;
+  return lit;
+}
+
+TEST(lowrow_transpose_lets_go_of_the_same_note_lights_of_a_held_chord) {
+  for (boolean split : {true, false}) {
+    linn::reset();
+    Split[LEFT].lowRowMode = lowRowBend;
+    Split[LEFT].lowRowBendBehavior = lowRowBendTranspose;
+    Split[LEFT].playedTouchMode = playedSame;
+    Global.splitActive = split;
+    setDisplayMode(displayNormal);
+    updateDisplay();
+
+    linn::press(3, 2, 2000, 2000, 600);
+    linn::press(5, 3, 2000, 2000, 600);
+    CHECK(playedLit() > 2);
+    byte lowCol, highCol;
+    getSplitBoundaries(LEFT, lowCol, highCol);
+    linn::press(lowCol + (highCol - lowCol - 1) / 2 + 3, 0, 2000, 2000, 600);
+    CHECK_EQ(Split[LEFT].transposePitch, 3);
+    linn::release(3, 2);
+    linn::release(5, 3);
+    CHECK_EQ(playedLit(), 0);
+
+    // two pads of the same note: its lights stay until both have let go
+    linn::press(2, 2, 2000, 2000, 600);
+    linn::press(7, 1, 2000, 2000, 600);
+    CHECK_EQ(cell(2, 2).note, cell(7, 1).note);
+    linn::release(lowCol + (highCol - lowCol - 1) / 2 + 3, 0);
+    linn::press(lowCol + (highCol - lowCol - 1) / 2 - 2, 0, 2000, 2000, 600);
+    CHECK_EQ(Split[LEFT].transposePitch, -2);
+    linn::release(2, 2);
+    CHECK(getLedColor(7, 1, LED_LAYER_PLAYED) != COLOR_OFF);
+    linn::release(7, 1);
+    CHECK_EQ(playedLit(), 0);
+  }
+}
