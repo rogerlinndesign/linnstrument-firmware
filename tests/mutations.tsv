@@ -70,7 +70,7 @@ nrpn_ignores_out_of_range_values	ls_midi.ino	    case 246:\n      if (inRange(va
 nrpn_sets_left_handed_operation	ls_midi.ino	        Device.otherHanded = value;	        Device.otherHanded = !value;
 phantom_firmest_fourth_corner_is_real	ls_touchInfo.ino	  return hasNote() || currentRawZ > other;	  return true;
 phantom_needs_a_complete_rectangle	ls_handleTouches.ino	        if (rowsInColsTouched[touchedCol] & (int32_t)(1 << touchedRow)) {	        if (true) {
-phantom_fourth_corner_of_three_sounding_notes_does_not_sound	ls_handleTouches.ino	      if (isPhantomTouchIndividual() || isPhantomTouchContextual()) {	      if (false) {
+phantom_fourth_corner_of_three_sounding_notes_does_not_sound	ls_handleTouches.ino	      if (!sensorLimitsLifted && (isPhantomTouchIndividual() || isPhantomTouchContextual())) {	      if (false) {
 playing_moving_a_finger_sends_pitch_bend	ls_handleTouches.ino	        int pitch = valueX;	        int pitch = -valueX;
 serial_command_without_handshake_is_ignored	ls_serial.ino	  if (waitingForCommands) {	  if (true) {
 upgrade_copies_the_current_version_as_is	ls_extstorage.ino	      case SETTINGS_VERSION:\n        memcpy(&config, buff2, confSize);\n        result = true;	      case SETTINGS_VERSION:\n        memcpy(&config, buff2, confSize);\n        result = false;
