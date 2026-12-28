@@ -40,6 +40,8 @@ func TestFirmwareNameCarriesTheCommitAndLocalChanges(t *testing.T) {
 	repo := t.TempDir()
 	sketch := filepath.Join(repo, sketchName+".ino")
 	os.WriteFile(sketch, []byte("const char* OSVersion = \"240.\";\nconst char* OSVersionBuild = \".075\";\n"), 0o644)
+	engine := filepath.Join(repo, "engine.c")
+	os.WriteFile(engine, []byte("int engine;\n"), 0o644)
 	git := func(args ...string) string {
 		out, err := exec.Command("git", append([]string{"-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"}, args...)...).Output()
 		if err != nil {
@@ -54,8 +56,22 @@ func TestFirmwareNameCarriesTheCommitAndLocalChanges(t *testing.T) {
 	if got, _ := firmwareName(repo); got != "240.075-"+commit {
 		t.Errorf("clean checkout is named %q", got)
 	}
+	os.WriteFile(engine, []byte("int engine = 1;\n"), 0o644)
+	if got, _ := firmwareName(repo); got != "240.075-"+commit+"-modified" {
+		t.Errorf("changed C file is named %q", got)
+	}
 	os.WriteFile(sketch, []byte("const char* OSVersion = \"240.\";\nconst char* OSVersionBuild = \".076\";\n"), 0o644)
 	if got, _ := firmwareName(repo); got != "240.076-"+commit+"-modified" {
 		t.Errorf("changed sketch is named %q", got)
+	}
+}
+
+func TestInitializedDataCountsAsRAM(t *testing.T) {
+	sizes := "sketch.elf  :\nsection        size        addr\n.text        163572      524288\n.relocate      5356   537329664\n.bss          89404   537335020\n"
+	if got, err := ramOfSections(sizes); err != nil || got != 5356+89404 {
+		t.Errorf("got %d, %v", got, err)
+	}
+	if _, err := ramOfSections("section size addr\n.bss 5 1\n"); err == nil {
+		t.Error("a missing section gives no error")
 	}
 }
