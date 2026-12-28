@@ -221,6 +221,37 @@ bool waitFor(std::function<bool()> condition) {
   return false;
 }
 
+// a tap that waits for the firmware to see it and to let go of it
+void tapCell(Engine& e, int col, int row) {
+  e.press(col, row, 0.5f, 0.5f);
+  CHECK(waitFor([&] { return e.firmware().cellHeld(col, row); }));
+  e.release(col, row);
+  CHECK(waitFor([&] { return !e.firmware().cellHeld(col, row); }));
+}
+
+std::vector<int> padColours(Engine& e) {
+  std::vector<int> all;
+  for (int col = 1; col < 17; ++col)
+    for (int row = 0; row < 8; ++row) all.push_back(e.firmware().led(col, row).color);
+  return all;
+}
+
+// a tap that a slow machine draws out is a hold, which closes Global Settings again or opens the
+// settings of SLEEP, so both are tapped until they did what a tap does
+void openGlobalSettings(Engine& e) {
+  for (int i = 0; i < 8 && e.firmware().screen() != firmware::globalScreen; ++i) tapCell(e, 0, 0);
+  CHECK(e.firmware().screen() == firmware::globalScreen);
+}
+
+bool tapSleep(Engine& e, std::function<bool()> asleep) {
+  for (int i = 0; i < 5; ++i) {
+    openGlobalSettings(e);
+    tapCell(e, 15, 2);
+    if (waitFor(asleep)) return true;
+  }
+  return false;
+}
+
 // a change made in the firmware by the time this returns, however slow the machine
 void changeNow(Engine& e, std::function<void(firmware::Instance&)> change) {
   juce::WaitableEvent done;
@@ -229,6 +260,61 @@ void changeNow(Engine& e, std::function<void(firmware::Instance&)> change) {
     done.signal();
   });
   done.wait();
+}
+
+// touches played on the firmware's thread, its loops run one right after the other: when the engine
+// paces them, a slow machine draws a tap out into a hold and a slide into separate taps
+struct Finger {
+  firmware::Instance& i;
+
+  // as long as a quick finger takes over a cell, unless it holds
+  void press(int col, int row, int millis = 30) {
+    auto range = i.pressureRange();
+    i.setSensor(col, row, i.rawX(col, 0.5f), i.rawY(row, 0.5f), (uint16_t) ((range.start + range.full) / 2));
+    loopUntil(col, row, true);
+    loopFor(millis);
+  }
+  void release(int col, int row) {
+    i.setSensor(col, row, 0, 0, 0);
+    loopUntil(col, row, false);
+    loopFor(30);
+  }
+
+private:
+  void loopUntil(int col, int row, bool held) {
+    double until = juce::Time::getMillisecondCounterHiRes() + 1000;
+    while (i.cellHeld(col, row) != held && juce::Time::getMillisecondCounterHiRes() < until) i.loopOnce();
+    CHECK(i.cellHeld(col, row) == held);
+  }
+  void loopFor(int millis) {
+    double until = juce::Time::getMillisecondCounterHiRes() + millis;
+    while (juce::Time::getMillisecondCounterHiRes() < until) i.loopOnce();
+  }
+};
+
+void tapNow(Engine& e, int col, int row, int millis = 30) {
+  changeNow(e, [&](firmware::Instance& i) {
+    Finger finger { i };
+    finger.press(col, row, millis);
+    finger.release(col, row);
+  });
+}
+
+// a value slid on its screen, each cell down before the last is let go of
+void slideValue(Engine& e, std::vector<std::pair<int, int>> cells) {
+  auto before = padColours(e);
+  changeNow(e, [&](firmware::Instance& i) {
+    Finger finger { i };
+    // a slide starts over 200 ms after the last release, so one comes right before
+    finger.press(cells[0].first, cells[0].second);
+    finger.release(cells[0].first, cells[0].second);
+    for (size_t n = 0; n < cells.size(); ++n) {
+      finger.press(cells[n].first, cells[n].second);
+      if (n > 0) finger.release(cells[n - 1].first, cells[n - 1].second);
+    }
+    finger.release(cells.back().first, cells.back().second);
+  });
+  CHECK(waitFor([&] { return padColours(e) != before; }));
 }
 
 void the_bridge_reports_a_settings_screen() {
@@ -812,9 +898,10 @@ void the_bridge_reads_and_sets_the_drum_notes() {
     f.setSequencerColour(split, 1, 7);
     f.setSequencerColour(split, 2, 0);
     f.setSequencerColour(split, 3, 2);
-    f.setSequencerColour(split, 2, 11);
+    f.setSequencerColour(split, 2, 17);
+    f.setSequencerColour(split, 2, 18);
   });
-  CHECK(waitFor([&e, split] { return e.firmware().sequencerColours(split).beyond == 11; }));
+  CHECK(waitFor([&e, split] { return e.firmware().sequencerColours(split).beyond == 17; }));
   auto changed = e.firmware().sequencerColours(split);
   CHECK(changed.empty == 9 && changed.withNotes == colours.withNotes && e.firmware().led(5, 3).color == 9);
   e.onFirmware([split, colours](firmware::Instance& f) {
@@ -1201,9 +1288,89 @@ void a_switch_label_reads_on_every_light() {
     return 0.2126 * part(c.getRed()) + 0.7152 * part(c.getGreen()) + 0.0722 * part(c.getBlue());
   };
   double ink = luminance(Surface::switchInk());
-  for (int color : { 1, 2, 3, 4, 5, 6, 8, 9, 10, 11 }) {
+  for (int color : { 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 }) {
     double light = luminance(Surface::ledColourFor(color));
     CHECK((juce::jmax(light, ink) + 0.05) / (juce::jmin(light, ink) + 0.05) >= 4.5);
+  }
+}
+
+// a color the palette doesn't have, down to the dimmest
+void a_mixed_light_is_drawn_as_bright_as_it_is() {
+  Surface surface { engine() };
+  surface.setBounds(0, 0, 1000, 400);
+  auto& f = engine().firmware();
+  auto shown = [&](int rgb) {
+    const uint8_t cursor[] = { 0xb0, 20, 5, 0xb0, 21, 2 };
+    engine().sendMidi(cursor, sizeof(cursor));
+    nrpn(engine(), 288, rgb);
+    CHECK(waitFor([&] { return f.led(5, 2).display != 0 && f.led(5, 2).rgb == rgb; }));
+    CHECK(Surface::ledLit(f.led(5, 2)) == (rgb != 0));
+    auto pad = surface.padBounds(5, 2);
+    auto at = pad.getCentre().translated(pad.getWidth() * 0.16f, 0).toInt();
+    return surface.createComponentSnapshot(surface.getLocalBounds()).getPixelAt(at.x, at.y);
+  };
+  auto black = shown(0x000);
+  auto dim = shown(0x100);
+  auto half = shown(0x500);
+  auto teal = shown(0x1a6);
+  CHECK(dim.getRed() > dim.getGreen() + 10 && black.getRed() < black.getGreen() + 5);
+  CHECK(half.getRed() - half.getGreen() > dim.getRed() - dim.getGreen() + 10);
+  CHECK(teal.getGreen() > teal.getBlue() && teal.getBlue() > teal.getRed());
+  const uint8_t off[] = { 0xb0, 20, 5, 0xb0, 21, 2, 0xb0, 22, 0 };
+  engine().sendMidi(off, sizeof(off));
+  CHECK(waitFor([&f] { return !f.led(5, 2).mixed; }));
+}
+
+// a dimmer shade of a palette color, as the end of a fader is, keeps the color it has at full
+void a_dimmed_palette_color_keeps_its_color() {
+  auto& f = engine().firmware();
+  auto shown = [&](int rgb) {
+    const uint8_t cursor[] = { 0xb0, 20, 5, 0xb0, 21, 2 };
+    engine().sendMidi(cursor, sizeof(cursor));
+    nrpn(engine(), 288, rgb);
+    CHECK(waitFor([&] { return f.led(5, 2).display != 0 && f.led(5, 2).rgb == rgb; }));
+    return f.led(5, 2);
+  };
+  struct Shade { int rgb, color; };
+  for (auto shade : { Shade { 0x080, 3 }, Shade { 0x010, 3 }, Shade { 0x840, 9 }, Shade { 0x4a7, 17 } }) {
+    auto led = shown(shade.rgb);
+    CHECK(led.mixed);
+    CHECK(Surface::ledColourFor(led) == Surface::ledColourFor(shade.color));
+    CHECK(Surface::ledStrength(led) < 1.0f);
+  }
+  CHECK(Surface::ledStrength(shown(0x4a7)) > 0.94f);
+  // and what the palette has no shade of stays as it's mixed
+  CHECK(shown(0x1a3).shadeOf == 0);
+  const uint8_t off[] = { 0xb0, 20, 5, 0xb0, 21, 2, 0xb0, 22, 0 };
+  engine().sendMidi(off, sizeof(off));
+  CHECK(waitFor([&f] { return !f.led(5, 2).mixed; }));
+}
+
+// however dim, a light on a dark pad is brightest in its middle and no darker than the unlit pad
+void a_dim_light_on_a_dark_pad_has_no_ring() {
+  const float size = 60;
+  auto painted = [size](juce::Colour lit) {
+    juce::Image image(juce::Image::ARGB, (int) size, (int) size, true);
+    juce::Graphics g(image);
+    Surface::paintDarkPad(g, { 0, 0, size, size }, 0, lit);
+    std::vector<float> across;
+    for (int x = (int) size / 2; x < (int) size; x += 3) {
+      auto at = image.getPixelAt(x, (int) size / 2);
+      across.push_back(at.getPerceivedBrightness() * at.getFloatAlpha());
+    }
+    return across;
+  };
+  float unlit = painted(juce::Colours::transparentBlack)[0];
+  for (int color : { 1, 3, 5, 8 }) {
+    float last = unlit;
+    int rings = 0;
+    for (float strength : { 0.1f, 0.3f, 0.5f, 0.8f, 1.0f }) {
+      auto across = painted(Surface::ledColourFor(color).withAlpha(strength));
+      for (size_t i = 1; i < across.size(); ++i) rings += across[i] > across[i - 1] + 0.01f;
+      CHECK(across[0] > last + 0.01f);
+      last = across[0];
+    }
+    CHECK(rings == 0);
   }
 }
 
@@ -2053,10 +2220,10 @@ void nothing_is_answered_at_once_while_the_firmware_is_busy() {
   auto wait = [&hold] { for (int i = 0; i < 2000 && hold; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1)); };
   Engine::Timed on { { 0x90, 60, 100 }, 3, juce::Time::getMillisecondCounterHiRes() }, off { { 0x80, 60, 0 }, 3, on.millis };
   CHECK(!e.answerNow(&on, 1, 1000));
-  e.onMidiOut = [&](const juce::MidiMessage&) { if (++sent == 1) wait(); };
+  // only the notes, since what a boot sends can still be on its way
+  e.onMidiOut = [&](const juce::MidiMessage& m) { if (m.isNoteOnOrOff() && ++sent == 1) wait(); };
   e.start(128);
   changeNow(e, [](firmware::Instance& i) { i.setNrpn(254, 1); });
-  sent = 0;
   // sent by a loop, which it's held in
   e.sendMidi(on.bytes, 3);
   CHECK(waitFor([&] { return sent == 1; }));
@@ -2407,18 +2574,10 @@ void a_reset_wakes_a_sleeping_firmware() {
     }
   };
   CHECK(waitFor([&] { listen(); return ons > 0; }));
-  // SLEEP in Global Settings
-  for (auto [col, row] : { std::pair(0, 0), std::pair(15, 2) }) {
-    e.press(col, row, 0.5f, 0.5f);
-    CHECK(waitFor([&, col = col, row = row] { return e.firmware().cellHeld(col, row); }));
-    std::this_thread::sleep_for(std::chrono::milliseconds(30));
-    e.release(col, row);
-    CHECK(waitFor([&, col = col, row = row] { return !e.firmware().cellHeld(col, row); }));
-  }
   Engine::Timed tick;
   tick.bytes[0] = 0xfe;
   tick.size = 1;
-  CHECK(waitFor([&] { return !e.answerNow(&tick, 1, 100000); }));
+  CHECK(tapSleep(e, [&] { return !e.answerNow(&tick, 1, 100000); }));
   listen();
   CHECK(ons > offs);
   double start = juce::Time::getMillisecondCounterHiRes();
@@ -2436,44 +2595,26 @@ void a_sleep_animation_ends() {
   e.stop();
   testFlash().deleteRecursively();
   e.start(128);
-  auto pad = [&e](int col, int row, int millis) {
-    e.press(col, row, 0.5f, 0.5f);
-    std::this_thread::sleep_for(std::chrono::milliseconds(millis));
-    e.release(col, row);
-    std::this_thread::sleep_for(std::chrono::milliseconds(120));
-  };
   Engine::Timed tick;
   tick.bytes[0] = 0xfe;
   tick.size = 1;
-  auto ended = [&] { return e.answerNow(&tick, 1, 60000); };
-  // asleep, it doesn't answer either, but with every light off
-  auto plays = [&] {
-    if (ended()) return false;
-    for (int i = 0; i < 20; ++i) {
-      for (int col = 1; col < 17; ++col)
-        for (int row = 0; row < 8; ++row)
-          if (e.firmware().led(col, row).display != 0) return true;
-      std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    }
+  auto plays = [&] { return e.firmware().sleepAnimating(); };
+  auto ended = [&] { return !plays() && e.answerNow(&tick, 1, 60000); };
+  auto lit = [&] {
+    for (int col = 1; col < 17; ++col)
+      for (int row = 0; row < 8; ++row)
+        if (e.firmware().led(col, row).display != 0) return true;
     return false;
   };
   auto start = [&] {
-    // SLEEP tapped in Global Settings
-    pad(0, 0, 60);
-    pad(15, 2, 60);
-    CHECK(waitFor(plays));
+    CHECK(tapSleep(e, plays));
+    CHECK(!e.answerNow(&tick, 1, 60000));
+    CHECK(waitFor(lit));
   };
   // SLEEP held there for its settings, slid to STR
-  pad(0, 0, 60);
-  pad(15, 2, 1200);
-  e.press(5, 3, 0.5f, 0.5f);
-  std::this_thread::sleep_for(std::chrono::milliseconds(60));
-  e.press(6, 3, 0.5f, 0.5f);
-  e.release(5, 3);
-  std::this_thread::sleep_for(std::chrono::milliseconds(60));
-  e.release(6, 3);
-  std::this_thread::sleep_for(std::chrono::milliseconds(120));
-  pad(0, 0, 60);
+  tapNow(e, 0, 0);
+  tapNow(e, 15, 2, 1200);
+  slideValue(e, { { 5, 3 }, { 6, 3 } });
   start();
   e.press(5, 5, 0.5f, 0.5f);
   CHECK(waitFor(ended));
@@ -2535,13 +2676,13 @@ void a_sleep_animation_ends() {
   std::this_thread::sleep_for(std::chrono::milliseconds(300));
   CHECK(!looked && plays());
   e.onFirmware([&changed](firmware::Instance&) { changed = true; });
-  CHECK(waitFor([&] { return changed.load(); }) && ended());
+  CHECK(waitFor([&] { return changed.load(); }) && waitFor(ended));
   e.stop();
   e.onReset = [&reset] { reset = true; };
   e.start(128);
   start();
   e.resetSettings();
-  CHECK(reset && ended());
+  CHECK(reset && waitFor(ended));
   e.stop();
   e.onReset = nullptr;
   e.start(128);
@@ -2625,60 +2766,45 @@ void a_boot_shows_the_first_lights() {
   e.stop();
   testFlash().deleteRecursively();
   e.start(128);
-  for (auto [col, row] : { std::pair(0, 0), std::pair(1, 2) }) {
-    e.press(col, row, 0.5f, 0.5f);
-    std::this_thread::sleep_for(std::chrono::milliseconds(60));
-    e.release(col, row);
-    std::this_thread::sleep_for(std::chrono::milliseconds(120));
-  }
+  tapNow(e, 0, 0);
+  tapNow(e, 1, 2);
   CHECK(waitFor([&e] { return e.firmware().scaleSelectShown(); }));
   e.resetSettings();
   CHECK(!e.firmware().scaleSelectShown());
   // the switch chosen in Global Settings, and VIEW and a page of the settings screens, by their
   // lights
-  auto tap = [&e](int col, int row, int millis = 0) {
-    e.press(col, row, 0.5f, 0.5f);
-    CHECK(waitFor([&] { return e.firmware().cellHeld(col, row); }));
-    if (millis > 0) std::this_thread::sleep_for(std::chrono::milliseconds(millis));
-    e.release(col, row);
-    CHECK(waitFor([&] { return !e.firmware().cellHeld(col, row); }));
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
-  };
-  auto lights = [&e] {
-    std::vector<int> all;
-    for (int col = 1; col < 17; ++col)
-      for (int row = 0; row < 8; ++row) all.push_back(e.firmware().led(col, row).color);
-    return all;
-  };
   auto shown = [&] {
     std::vector<std::vector<int>> screens;
-    tap(0, 7);
-    screens.push_back(lights());
-    tap(0, 7);
-    tap(0, 0);
-    tap(15, 2, 1200);
-    screens.push_back(lights());
-    tap(0, 0);
+    tapNow(e, 0, 7);
+    screens.push_back(padColours(e));
+    tapNow(e, 0, 7);
+    tapNow(e, 0, 0);
+    tapNow(e, 15, 2, 1200);
+    screens.push_back(padColours(e));
+    tapNow(e, 0, 0);
     return screens;
   };
   int chosen = e.firmware().selectedSwitch();
   auto first = shown();
-  tap(0, 7);
-  tap(2, 5);
-  tap(0, 7);
-  tap(0, 0);
-  tap(7, 2);
-  tap(15, 2, 1200);
-  tap(8, 5);
-  tap(8, 4);
-  tap(8, 3);
-  tap(0, 0);
+  tapNow(e, 0, 7);
+  tapNow(e, 2, 5);
+  tapNow(e, 0, 7);
+  tapNow(e, 0, 0);
+  tapNow(e, 7, 2);
+  tapNow(e, 15, 2, 1200);
+  slideValue(e, { { 8, 5 }, { 8, 4 }, { 8, 3 } });
+  tapNow(e, 0, 0);
   CHECK(e.firmware().selectedSwitch() != chosen);
   auto turned = shown();
   CHECK(turned[0] != first[0] && turned[1] != first[1]);
-  e.resetSettings();
-  CHECK(e.firmware().selectedSwitch() == chosen);
-  CHECK(shown() == first);
+  // again when the machine stalled in the middle of a tap
+  bool same = false;
+  for (int n = 0; n < 3 && !same; ++n) {
+    e.resetSettings();
+    CHECK(e.firmware().selectedSwitch() == chosen);
+    same = shown() == first;
+  }
+  CHECK(same);
 }
 
 // what the caller does next comes after the note offs and the boot
@@ -3430,6 +3556,16 @@ void an_idle_surface_isnt_repainted() {
   engine().sendMidi(light, sizeof(light));
   CHECK(waitFor([] { return engine().firmware().led(5, 2).color == 1; }));
   CHECK(!l.surface.repaintIfChanged().isEmpty());
+  // the same red a little brighter, with NRPN 288
+  const uint8_t dim[] = { 0xb0, 99, 2, 0xb0, 98, 32, 0xb0, 6, 6, 0xb0, 38, 0 };
+  engine().sendMidi(dim, sizeof(dim));
+  CHECK(waitFor([] { return engine().firmware().led(5, 2).rgb == 0x300; }));
+  l.surface.repaintIfChanged();
+  CHECK(waitFor([&l] { return l.surface.repaintIfChanged().isEmpty(); }));
+  const uint8_t brighter[] = { 0xb0, 6, 8, 0xb0, 38, 0 };
+  engine().sendMidi(brighter, sizeof(brighter));
+  CHECK(waitFor([] { return engine().firmware().led(5, 2).rgb == 0x400; }));
+  CHECK(!l.surface.repaintIfChanged().isEmpty());
   const uint8_t off[] = { 0xb0, 20, 5, 0xb0, 21, 2, 0xb0, 22, 0 };
   engine().sendMidi(off, sizeof(off));
   CHECK(waitFor([] { return engine().firmware().led(5, 2).color == 0; }));
@@ -3708,6 +3844,9 @@ Suite bridge("Firmware bridge", {
   { "a_soft_press_rises_slowly_and_a_hard_one_at_once", a_soft_press_rises_slowly_and_a_hard_one_at_once },
   { "the_bridge_reports_which_settings_screen_is_up", the_bridge_reports_which_settings_screen_is_up },
   { "a_switch_label_reads_on_every_light", a_switch_label_reads_on_every_light },
+  { "a_mixed_light_is_drawn_as_bright_as_it_is", a_mixed_light_is_drawn_as_bright_as_it_is },
+  { "a_dimmed_palette_color_keeps_its_color", a_dimmed_palette_color_keeps_its_color },
+  { "a_dim_light_on_a_dark_pad_has_no_ring", a_dim_light_on_a_dark_pad_has_no_ring },
   { "each_copy_of_the_firmware_is_handed_to_one_engine_at_a_time", each_copy_of_the_firmware_is_handed_to_one_engine_at_a_time },
   { "two_engines_run_their_own_firmware_side_by_side", two_engines_run_their_own_firmware_side_by_side },
   { "a_fresh_flash_starts_with_the_settings_given_and_a_saved_one_without", a_fresh_flash_starts_with_the_settings_given_and_a_saved_one_without },

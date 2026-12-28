@@ -62,20 +62,11 @@ byte midiLightsLayer() {
   return userFirmwareActive ? LED_LAYER_CUSTOM2 : LED_LAYER_CUSTOM1;
 }
 
-void setMidiLed(byte col, byte row, byte color, byte layer) {
-  if (color <= COLOR_PALETTE_LAST && color != COLOR_OFF) {
-    setLed(col, row, color, cellOn, layer);
-  }
-  else {
-    setLed(col, row, COLOR_OFF, cellOff, layer);
-  }
-}
-
 // the cursor moves even while the Global Settings panel is open, so a stream stays in step
 void midiPaintAndAdvance(byte color) {
   if (midiCellRowCC >= NUMROWS) return;
   if (midiLightsAllowed()) {
-    setMidiLed(midiCellColCC, midiCellRowCC, color, midiLightsLayer());
+    setLed(midiCellColCC, midiCellRowCC, color, cellOn, midiLightsLayer());
   }
   midiCellColCC += 1;
   if (midiCellColCC >= NUMCOLS) {

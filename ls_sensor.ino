@@ -84,12 +84,6 @@ void initializeSensors() {
   Device.sensorLoZ = DEFAULT_SENSOR_LO_Z;
   Device.sensorFeatherZ = DEFAULT_SENSOR_FEATHER_Z;
   Device.sensorRangeZ = DEFAULT_SENSOR_RANGE_Z;
-
-  selectSensorCell(0, 0, READ_Z);
-  for (byte i = 0; i < 3; ++i) {
-    spiAnalogRead();
-    delayUsec(24);
-  }
 }
 
 inline short readX(byte zPct) {                       // returns the raw X value at the addressed cell
@@ -182,19 +176,27 @@ inline unsigned short readZ() {                       // returns the raw Z value
     // if there are active touches in the column, always use a settling time
     if (sensorCol == 0) {
       delayUsec(READZ_DELAY_SWITCH);
+      rawZ = spiAnalogRead();
     }
     else if (rowsInColsTouched[sensorCol]) {
       delayUsec(READZ_DELAY_SENSOR);
+      rawZ = spiAnalogRead();
+    }
+    else {
+      rawZ = spiAnalogReadSelected();
     }
 
-    // read raw Z value and invert it from (4095 - 0) to (0-4095)
-    rawZ = 4095 - spiAnalogRead();
+    // invert the raw Z value from (4095 - 0) to (0-4095)
+    rawZ = 4095 - rawZ;
 
     // if there are no active touches in the column, but the raw pressure without settling time exceeds the value threshold,
     // introduce a settling time to read the proper stabilized value
     if (rowsInColsTouched[sensorCol] == 0 && rawZ > READZ_SETTLING_PRESSURE_THRESHOLD) {
         delayUsec(READZ_DELAY_SENSORINITIAL);
         rawZ = 4095 - spiAnalogRead();
+    }
+    else if (sensorCol != 0 && rowsInColsTouched[sensorCol] == 0) {
+      selectNextSensorCell();
     }
   }
 
@@ -212,6 +214,7 @@ inline unsigned short readZ() {                       // returns the raw Z value
 static byte g_ttaAxis = READ_Z;
 static uint16_t g_ttaPad = 0;
 static uint32_t g_ttaToken = 0;
+static boolean g_ttaSelectedAhead = false;
 
 static inline uint32_t ttaIssueSensorRequest() {
   switch (g_ttaAxis) {
@@ -221,8 +224,31 @@ static inline uint32_t ttaIssueSensorRequest() {
   }
 }
 
+// returns raw ADC output at current cell, over the SPI port itself until the DMA engine has it
+inline short spiAnalogReadDirect() {
+  byte msb = SPI.transfer(SPI_ADC, 0, SPI_CONTINUE);         // read byte MSB
+  byte lsb = SPI.transfer(SPI_ADC, 0);                       // read byte LSB
+
+  // assemble the 2 transfered bytes into an int
+  short raw = short(msb) << 8;
+  raw |= lsb;
+  // shift the 14-bit value from bits 16-2 to bits 14-0
+  return (raw >> 2) & 0xFFF;
+}
+
+// The conversion that the DMA engine did right after selecting the cell, for a read without a
+// settling delay. Another request would wait for the engine's next turn, about 13 us.
+inline short spiAnalogReadSelected() {
+  if (!tta_running()) return spiAnalogReadDirect();
+
+  if (g_ttaToken == 0 || !tta_sensor_wait_token(g_ttaToken)) return 4095;
+  return tta_sensor_latest_raw();
+}
+
 // Request a conversion after selectSensorCell's mux-settling delay.
 inline short spiAnalogRead() {
+  if (!tta_running()) return spiAnalogReadDirect();
+
   g_ttaToken = ttaIssueSensorRequest();
   if (g_ttaToken == 0 || !tta_sensor_wait_token(g_ttaToken)) return 4095;
   return tta_sensor_latest_raw();
@@ -264,8 +290,61 @@ inline short spiAnalogRead() {
 // row: row to be addressed by analog switches
 // switchCode: set analog switches to read X (0), Y (1) or Z (2)
 inline void selectSensorCell(byte col, byte row, byte switchCode) {
-  g_ttaAxis = switchCode;
-  g_ttaPad = (uint16_t)col * MAXROWS + row;
-  g_ttaToken = ttaIssueSensorRequest();
+  if (!tta_running()) {
+    selectSensorCellDirect(col, row, switchCode);
+    return;
+  }
+
+  uint16_t pad = (uint16_t)col * MAXROWS + row;
+  if (!g_ttaSelectedAhead || switchCode != g_ttaAxis || pad != g_ttaPad) {
+    g_ttaAxis = switchCode;
+    g_ttaPad = pad;
+    g_ttaToken = ttaIssueSensorRequest();
+  }
+  g_ttaSelectedAhead = false;
   if (!tta_sensor_wait_acquired_token(g_ttaToken)) g_ttaToken = 0;
+}
+
+// Selects the cell that the surface scan reads next, so that the DMA engine gets to it while the
+// current cell is still being handled.
+inline void selectNextSensorCell() {
+  byte col = SCANNED_CELLS[cellCount][0];
+  if (!tta_running() || col == 0) return;
+
+  g_ttaAxis = READ_Z;
+  g_ttaPad = (uint16_t)col * MAXROWS + SCANNED_CELLS[cellCount][1];
+  g_ttaToken = ttaIssueSensorRequest();
+  g_ttaSelectedAhead = true;
+}
+
+// the same over the SPI port itself, until the DMA engine has it
+inline void selectSensorCellDirect(byte col, byte row, byte switchCode) {
+  // first set lower 5 bits of MSB to specified column
+  byte msb = col;                                 // set MSB of SPI value to column
+  if ((col & 16) == 0) msb = col | B00100000;     // if column address 4 is 0, set bit 5 of MSB (inverted state of bit 4) to 1
+
+  // then set lower 3 bits of LSB to specified row
+  byte lsb = row;                                 // set LSB of SPI value to row
+
+  // now, set bits 5-7 of MSB and bits 3-6 of LSB (routing analog swiches)
+  switch (switchCode)                             // set SPI values differently depending on reading X, Y or Z
+  {
+  case READ_X:                                    // if reading X...
+    msb |= B10000000;                             // set colBotSw to ADC
+    lsb |= B01010000;                             // set rowRightSwA to RT_SW_B and rowRightSwB to +3.3 (for low-R Analog Devices switches)
+    break;
+  case READ_Y:                                    // if reading Y...
+    msb |= B01000000;                             // set colTopSw to +3.3v
+    lsb |= B00011000;                             // set rowRightSwA to RT_SW_B and rowRightSwB to ADC (for low-R Analog Devices switches)
+    break;
+  case READ_Z:                                    // if reading Z...
+    msb |= B10000000;                             // set colBotSw to ADC
+    lsb |= B00100000;                             // set rowRightSwA to GND and rowRightSwB doesn't matter (for low-R Analog Devices switches)
+    break;
+  default:
+    break;
+  }
+
+  SPI.transfer(SPI_SENSOR, lsb, SPI_CONTINUE);    // to daisy-chained 595 (LSB)
+  SPI.transfer(SPI_SENSOR, msb);                  // to first 595 at MOSI (MSB, for both sensor columns and LED columns)
 }

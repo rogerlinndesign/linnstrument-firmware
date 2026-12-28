@@ -130,7 +130,8 @@ Using it
   foot left|right down|up   a foot switch
   headings [on|off]         the front panel's printed headings, shown or not
   leds                      the lights as "ROW: c c c ..." per row from the top, a color number
-                            per column, 0 off, 7 black (dark)
+                            per column, 0 off, 7 black (dark), or #rgb for a color that isn't
+                            in the palette, 0 to f each
   status                    the instrument's status line
   view                      what part of the instrument the window shows
   send BYTE [BYTE ...]      MIDI into the firmware, bytes in hex, like B0 14 05

@@ -56,15 +56,17 @@ byte bufferedLeds = 0;
 
 #define LED_CELL_DISPLAY_MASK 0x0007u
 #define LED_CELL_COLOR_SHIFT  3u
-#define LED_CELL_COLOR_MASK   0x03f8u
+#define LED_CELL_COLOR_MASK   0x7ff8u
 
-static const byte paletteColorToRgb[COLOR_PALETTE_LAST + 1] = {
-  0, 100, 90, 20, 18, 4, 78, 0, 62, 105, 70, 82,
-  110, 22, 14, 54, 102, 42,
+// what the DMA engine lights for each color, as 0xRGB with 16 levels for each
+static const uint16_t paletteColorToRgb[COLOR_PALETTE_LAST + 1] = {
+  0x000, 0xf00, 0xff0, 0x0f0, 0x0ff, 0x00f,
+  0xf0f, 0x000, 0x8ff, 0xf80, 0x8f0, 0xf88,
+  0xfb0, 0x0f8, 0x08f, 0x80f, 0xf08, 0x4b8
 };
 
-static uint16_t packLedCell(byte color, CellDisplay disp) {
-  return ((uint16_t)color << LED_CELL_COLOR_SHIFT) | (disp & LED_CELL_DISPLAY_MASK);
+static uint16_t packLedCell(uint16_t rgb, CellDisplay disp) {
+  return ((rgb << LED_CELL_COLOR_SHIFT) & LED_CELL_COLOR_MASK) | (disp & LED_CELL_DISPLAY_MASK);
 }
 
 static uint16_t unpackStoredLedCell(byte data) {
@@ -73,28 +75,23 @@ static uint16_t unpackStoredLedCell(byte data) {
                      (CellDisplay)(data & LED_CELL_DISPLAY_MASK));
 }
 
+// a stored pattern has room for the colors of the palette, so others become the nearest one
 static byte packPersistentLedCell(uint16_t data) {
-  byte color = (data & LED_CELL_COLOR_MASK) >> LED_CELL_COLOR_SHIFT;
+  uint16_t rgb = (data & LED_CELL_COLOR_MASK) >> LED_CELL_COLOR_SHIFT;
   byte display = data & LED_CELL_DISPLAY_MASK;
-  if (color == 0 && display != cellOff) {
-    return (COLOR_BLACK << LED_CELL_COLOR_SHIFT) | display;
-  }
-
-  // today the layers only ever hold exact palette values, the distance search
-  // below is a fallback for future non-palette colors
-  for (byte candidate = COLOR_OFF; candidate <= COLOR_PALETTE_LAST; ++candidate) {
-    if (paletteColorToRgb[candidate] == color) {
-      return (candidate << LED_CELL_COLOR_SHIFT) | display;
-    }
+  if (rgb == 0) {
+    return display == cellOff ? 0 : (COLOR_BLACK << LED_CELL_COLOR_SHIFT) | display;
   }
 
   byte nearest = COLOR_OFF;
-  unsigned int nearestDistance = UINT_MAX;
-  for (byte candidate = COLOR_OFF; candidate <= COLOR_PALETTE_LAST; ++candidate) {
-    int dr = (int)(color / 25) - (int)(paletteColorToRgb[candidate] / 25);
-    int dg = (int)((color / 5) % 5) - (int)((paletteColorToRgb[candidate] / 5) % 5);
-    int db = (int)(color % 5) - (int)(paletteColorToRgb[candidate] % 5);
-    unsigned int distance = (unsigned int)(dr * dr + dg * dg + db * db);
+  int nearestDistance = INT_MAX;
+  for (byte candidate = COLOR_RED; candidate <= COLOR_PALETTE_LAST && nearestDistance > 0; ++candidate) {
+    if (candidate == COLOR_BLACK) continue;
+    int distance = 0;
+    for (byte shift = 0; shift < 12; shift += 4) {
+      int d = ((rgb >> shift) & 15) - ((paletteColorToRgb[candidate] >> shift) & 15);
+      distance += d * d;
+    }
     if (distance < nearestDistance) {
       nearest = candidate;
       nearestDistance = distance;
@@ -116,6 +113,17 @@ void initializeLeds() {
       COL_INDEX[i] = COL_INDEX_128[i];
     }
   }
+}
+
+// hands the SPI port over to the DMA engine, which from then on lights the LEDs and reads the sensor
+boolean startLedAndSensorEngine() {
+  if (!tta_init(COL_INDEX) || !tta_start()) return false;
+  selectSensorCell(0, 0, READ_Z);
+  for (byte i = 0; i < 3; ++i) {
+    spiAnalogRead();
+    delayUsec(24);
+  }
+  return true;
 }
 
 void initializeLedLayers() {
@@ -192,8 +200,12 @@ void finishBufferedLeds() {
 }
 
 inline uint16_t getCombinedLedData(byte col, byte row) {
+  return getCombinedLedData(col, row, MAX_LED_LAYERS);
+}
+
+// only of the layers below this one
+inline uint16_t getCombinedLedData(byte col, byte row, byte layer) {
   uint16_t data = 0;
-  byte layer = MAX_LED_LAYERS;
   do {
     layer -= 1;
     // when custom LED editor is active, only display those LEDs
@@ -227,19 +239,40 @@ void setLed(byte col, byte row, byte color, CellDisplay disp) {
 }
 
 void setLed(byte col, byte row, byte color, CellDisplay disp, byte layer) {
-  if (color == COLOR_OFF) {
-    disp = cellOff;
+  if (color == COLOR_OFF || color > COLOR_PALETTE_LAST) {
+    setLedRgb(col, row, 0, cellOff, layer);
   }
-  else if (color <= COLOR_PALETTE_LAST) {
-    color = paletteColorToRgb[color];
+  else {
+    setLedRgb(col, row, paletteColorToRgb[color], disp, layer);
   }
-  setLedColorIndex(col, row, color, disp, layer);
 }
 
-void setLedColorIndex(byte col, byte row, byte color, CellDisplay disp, byte layer) {
+// amount: 0 is all of a, 255 all of b
+uint16_t mixRgb(uint16_t a, uint16_t b, int amount) {
+  uint16_t rgb = 0;
+  for (byte shift = 0; shift < 12; shift += 4) {
+    int from = (a >> shift) & 15;
+    int to = (b >> shift) & 15;
+    rgb |= (from * (255 - amount) + to * amount + 127) / 255 << shift;
+  }
+  return rgb;
+}
+
+// strength: 0 to 255 as it's seen, which is squared since half a level still looks almost as bright
+void setLedStrength(byte col, byte row, byte color, byte strength, CellDisplay disp, byte layer) {
+  if (color == COLOR_OFF || color > COLOR_PALETTE_LAST) {
+    setLed(col, row, COLOR_OFF, cellOff, layer);
+  }
+  else {
+    setLedRgb(col, row, mixRgb(0x000, paletteColorToRgb[color], strength * strength / 255), disp, layer);
+  }
+}
+
+// rgb: 0xRGB, 16 levels for each of red, green and blue
+void setLedRgb(byte col, byte row, uint16_t rgb, CellDisplay disp, byte layer) {
   if (col >= NUMCOLS || row >= NUMROWS || layer > MAX_LED_LAYERS) return;
-  if (disp == cellOff) color = 0;
-  uint16_t data = packLedCell(color, disp);
+  if (disp == cellOff) rgb = 0;
+  uint16_t data = packLedCell(rgb, disp);
   if (ledBuffered(layer, col, row) != data) {
     ledBuffered(layer, col, row) = data;
     ledBuffered(LED_LAYER_COMBINED, col, row) = getCombinedLedData(col, row);
@@ -252,10 +285,14 @@ void setLedColorIndex(byte col, byte row, byte color, CellDisplay disp, byte lay
 
 byte getLedColor(byte col, byte row, byte layer) {
   if (col >= NUMCOLS || row >= NUMROWS || layer > MAX_LED_LAYERS) return COLOR_OFF;
+  return packPersistentLedCell(ledVisible(layer, col, row)) >> LED_CELL_COLOR_SHIFT;
+}
+
+uint16_t getLedRgb(byte col, byte row, byte layer) {
+  if (col >= NUMCOLS || row >= NUMROWS || layer > MAX_LED_LAYERS) return 0;
   return (ledVisible(layer, col, row) & LED_CELL_COLOR_MASK) >> LED_CELL_COLOR_SHIFT;
 }
 
-// distinguishes a cell painted black (color 0, display on) from an unpainted one, which getLedColor alone cannot
 byte getLedDisplay(byte col, byte row, byte layer) {
   if (col >= NUMCOLS || row >= NUMROWS || layer > MAX_LED_LAYERS) return cellOff;
   return ledVisible(layer, col, row) & LED_CELL_DISPLAY_MASK;
@@ -317,6 +354,9 @@ void completelyRefreshLeds() {
 
 void clearDisplayImmediately() {
   tta_led_set_enabled(false);
+  // the engine would otherwise show the old lights again when the first column is refreshed
+  memset(tta_led, 0, sizeof(tta_led));
+  tta_led_commit(0xffffffff);
 }
 
 void disableLedDisplay() {
@@ -361,7 +401,7 @@ void refreshLedColumn(unsigned long now) {
 
   for (byte rowCount = 0; rowCount < NUMROWS; ++rowCount) {       // step through the 8 rows
     uint16_t ledData = ledVisible(LED_LAYER_COMBINED, actualCol, rowCount);
-    byte color = (ledData & LED_CELL_COLOR_MASK) >> LED_CELL_COLOR_SHIFT;
+    uint16_t rgb = (ledData & LED_CELL_COLOR_MASK) >> LED_CELL_COLOR_SHIFT;
     byte cellDisplay = ledData & LED_CELL_DISPLAY_MASK;
 
     switch (cellDisplay) {
@@ -376,11 +416,11 @@ void refreshLedColumn(unsigned long now) {
         break;
     }
 
-    // the color field already holds the 5x5x5 index the DMA engine consumes
-    tta_led[(uint16_t)actualCol * MAXROWS + rowCount] = cellDisplay ? color : 0;
+    tta_led[(uint16_t)actualCol * MAXROWS + rowCount] = cellDisplay ? rgb : 0;
   }
 
   if (++ledCol >= NUMCOLS) ledCol = 0;
+  tta_led_set_low_power(Device.operatingLowPower);
   tta_led_commit(1u << actualCol);
   tta_led_set_enabled(true);
 }

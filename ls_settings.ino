@@ -3382,10 +3382,9 @@ void handleCustomLedsEditorNewTouch() {
     }
 
     if (!cleared_area) {
-      // a cell painted black stores color 0, so occupancy has to be tested through the display state
-      if (getLedDisplay(sensorCol, sensorRow, LED_LAYER_CUSTOM1) != cellOff) {
-        byte color = getLedColor(sensorCol, sensorRow, LED_LAYER_CUSTOM1);
-        setLedColorIndex(sensorCol, sensorRow, color, cellSlowPulse, LED_LAYER_CUSTOM1);
+      byte color = getLedColor(sensorCol, sensorRow, LED_LAYER_CUSTOM1);
+      if (color != COLOR_OFF) {
+        setLed(sensorCol, sensorRow, color, cellSlowPulse, LED_LAYER_CUSTOM1);
       }
     }
   }

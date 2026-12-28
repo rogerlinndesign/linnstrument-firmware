@@ -487,7 +487,7 @@ void handleMidiInput(unsigned long nowMicros) {
             break;
           case 22:
             if (midiLightsAllowed()) {
-              setMidiLed(midiCellColCC, midiCellRowCC, midiData2, midiLightsLayer());
+              setLed(midiCellColCC, midiCellRowCC, midiData2, cellOn, midiLightsLayer());
               checkRefreshLedColumn(micros());
             }
             break;

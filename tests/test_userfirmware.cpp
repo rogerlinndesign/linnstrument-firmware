@@ -392,7 +392,9 @@ TEST(ufm_leds_are_set_with_cc_20_21_22) {
   CHECK_EQ(getLedColor(5, 3, LED_LAYER_CUSTOM2), COLOR_OFF);
   linn::midiIn({0xB0, 22, COLOR_PINK});
   CHECK_EQ(getLedColor(5, 3, LED_LAYER_CUSTOM2), COLOR_PINK);
-  linn::midiIn({0xB0, 22, 12});
+  linn::midiIn({0xB0, 22, COLOR_PALETTE_LAST});
+  CHECK_EQ(getLedColor(5, 3, LED_LAYER_CUSTOM2), COLOR_PALETTE_LAST);
+  linn::midiIn({0xB0, 22, COLOR_PALETTE_LAST + 1});
   CHECK_EQ(getLedColor(5, 3, LED_LAYER_CUSTOM2), COLOR_OFF);
 }
 
@@ -565,7 +567,7 @@ TEST(ufm_cc_25_stops_above_the_top_row_and_switches_off_with_0_or_12_and_up) {
   CHECK_EQ(getLedColor(25, 7, LED_LAYER_CUSTOM2), 6);
   CHECK_EQ(litOnLayer(LED_LAYER_CUSTOM2), 2);
   linn::midiIn({0xB0, 20, 24, 0xB0, 21, 7});
-  linn::midiIn({0xB0, 25, 0, 0xB0, 25, 12});
+  linn::midiIn({0xB0, 25, 0, 0xB0, 25, 18});
   CHECK_EQ(litOnLayer(LED_LAYER_CUSTOM2), 0);
 }
 

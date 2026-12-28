@@ -34,7 +34,7 @@ const char* Commands::help() {
     "foot left|right down|up   a foot switch\n"
     "headings [on|off]         the front panel's printed headings, shown or not\n"
     "leds                      the lights as \"ROW: c c c ...\" per row from the top, a color number per\n"
-    "                          column, 0 off, 7 black (dark)\n"
+    "                          column, 0 off, 7 black (dark), #rgb for one outside the palette\n"
     "status                    the instrument's status line\n"
     "view                      what part of the instrument the window shows\n"
     "send BYTE [BYTE ...]      MIDI into the firmware, bytes in hex, like B0 14 05\n"
@@ -232,7 +232,7 @@ juce::String Commands::execute(const juce::StringArray& words) {
         text += juce::String(r) + ":";
         for (int c = 0; c < instance.columns(); ++c) {
           firmware::Led led = instance.led(c, r);
-          text += " " + juce::String(led.display == firmware::off ? 0 : led.color);
+          text += " " + (led.display == firmware::off ? juce::String(0) : led.mixed ? "#" + juce::String::toHexString((int) led.rgb).paddedLeft('0', 3) : juce::String(led.color));
         }
         text += "\n";
       }

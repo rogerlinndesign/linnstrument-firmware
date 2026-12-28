@@ -173,7 +173,8 @@ stdin) reads text commands instead, the way to drive it from a terminal:
 `press COL ROW [X Y [Z]]`, `move`, `release`, `slide COL ROW TOCOL [Y]` (a
 held touch into the next cell of its row, as a finger slides), `tap`, `foot`,
 `headings [on|off]` (the front panel's printed headings), `leds` (the lights
-as `ROW: c c c ...` lines from the top row down, 0 off, 7 black), `view` (what
+as `ROW: c c c ...` lines from the top row down, 0 off, 7 black,
+`#rgb` for a color outside the palette), `view` (what
 part of the instrument the window shows), `status`, `send BYTES` (MIDI into
 the firmware, in hex), `received [SECONDS]` (the MIDI it sent since the last
 call), `screenshot FILE [SCALE]`, `model`, `sleep SECONDS`, `quit`. Each

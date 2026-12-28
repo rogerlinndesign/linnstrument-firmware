@@ -16,6 +16,7 @@ limitations under the License.
 #include "Arduino.h"
 #include "DueFlashStorage.h"
 #include "host_mock.h"
+#include "tta_adc_fast_vet.h"
 
 #include <cstdio>
 #include <cstdarg>
@@ -225,6 +226,36 @@ uint8_t SPIClass::transfer(uint8_t pin, uint8_t data, uint8_t mode) {
   }
   return 0;
 }
+
+// The DMA engine doesn't run here unless a test sets tta_engine_running, so the sketch reads the
+// sensor over the SPI above. The engine always reads the cell that was requested last.
+uint16_t tta_led[TTA_PAD_COUNT];
+bool tta_engine_running = false;
+int tta_sensor_requests = 0;
+static uint16_t (*engineAxis)[8] = sensorZ;
+static uint16_t enginePad = 0;
+static uint32_t engineRequest(uint16_t (*axis)[8], uint16_t pad) {
+  engineAxis = axis;
+  enginePad = pad;
+  return (uint32_t)(++tta_sensor_requests);
+}
+bool tta_init(const uint8_t*) { return true; }
+bool tta_start(void) { return true; }
+bool tta_running(void) { return tta_engine_running; }
+uint16_t tta_sensor_latest_raw(void) {
+  std::lock_guard<std::mutex> guard(sensorLock);
+  uint16_t value = engineAxis[enginePad / MAXROWS][enginePad % MAXROWS];
+  return engineAxis == sensorZ ? 4095 - value : value;
+}
+uint32_t tta_sensor_request_z(uint16_t pad) { return engineRequest(sensorZ, pad); }
+uint32_t tta_sensor_request_x(uint16_t pad) { return engineRequest(sensorX, pad); }
+uint32_t tta_sensor_request_y(uint16_t pad) { return engineRequest(sensorY, pad); }
+bool tta_sensor_wait_acquired_token(uint32_t token) { return token == (uint32_t)tta_sensor_requests; }
+bool tta_sensor_wait_token(uint32_t token) { return token == (uint32_t)tta_sensor_requests; }
+void tta_led_commit(uint32_t) {}
+void tta_led_set_enabled(bool enabled) { pins[37] = enabled ? LOW : HIGH; }
+bool tta_led_low_power = false;
+void tta_led_set_low_power(bool enabled) { tta_led_low_power = enabled; }
 
 DueFlashStorage::DueFlashStorage() { erase(); }
 void DueFlashStorage::erase() { memset(storage, 0xFF, sizeof(storage)); }

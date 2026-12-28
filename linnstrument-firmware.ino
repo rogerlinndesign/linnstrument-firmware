@@ -187,10 +187,11 @@ const boolean midiNoteGapsLifted = false;
 #define LED_LAYER_CUSTOM1   1
 #define LED_LAYER_CUSTOM2   2
 #define LED_LAYER_LOWROW    3
-#define LED_LAYER_PLAYED    4
-#define LED_LAYER_SEQUENCER 5
-#define LED_LAYER_COMBINED  6
-#define MAX_LED_LAYERS      6
+#define LED_LAYER_TOUCHANIM 4
+#define LED_LAYER_PLAYED    5
+#define LED_LAYER_SEQUENCER 6
+#define LED_LAYER_COMBINED  7
+#define MAX_LED_LAYERS      7
 
 // The values here MUST be the same as the row numbers of the cells in GlobalSettings
 #define LIGHTS_MAIN    0
@@ -1139,7 +1140,7 @@ inline void selectSensorCell(byte col, byte row, byte switchCode);
 
 void setLed(byte col, byte row, byte color, CellDisplay disp);
 void setLed(byte col, byte row, byte color, CellDisplay disp, byte layer);
-void setLedColorIndex(byte col, byte row, byte color, CellDisplay disp, byte layer);
+void setLedRgb(byte col, byte row, uint16_t rgb, CellDisplay disp, byte layer);
 void initializeNoteLights(GlobalSettings& g);
 
 boolean ensureCellBeforeHoldWait(byte resetColor, CellDisplay resetDisplay);
@@ -1214,8 +1215,6 @@ void activateSleepMode() {
 }
 
 void applyLedInterval() {
-  tta_led_set_low_power(Device.operatingLowPower);
-
   // change the behavior for low power mode
   if (Device.operatingLowPower) {
     mainLoopDivider = LOWPOWER_MAINLOOP_DIVIDER;
@@ -1281,6 +1280,7 @@ void setup() {
   /*!!*/    NUMROWS = 8;
   /*!!*/  }
   /*!!*/
+  /*!!*/  initializeSensors();
   /*!!*/  initializeCalibration();
   /*!!*/  initializeLeds();
   /*!!*/
@@ -1299,21 +1299,25 @@ void setup() {
   /*!!*/  pinMode(36, OUTPUT);
   /*!!*/  digitalWrite(36, HIGH);                             // set to use USB jack
   /*!!*/
-  /*!!*/  // only the pin routing, the modes and speeds of all three chip selects are owned by apply_spi in tta_adc_fast_vet.c
+  /*!!*/  // initialize the SPI port for setting one column of LEDs
   /*!!*/  SPI.begin(SPI_LEDS);
+  /*!!*/  SPI.setDataMode(SPI_LEDS, SPI_MODE0);
+  /*!!*/  SPI.setClockDivider(SPI_LEDS, 4);                   // max clock is about 20 mHz. 4 = 21 mHz. Transferring all 4 bytes takes 1.9 uS.
+  /*!!*/
+  /*!!*/  // initialize the SPI port for setting analog switches in touch sensor
   /*!!*/  SPI.begin(SPI_SENSOR);
+  /*!!*/  SPI.setDataMode(SPI_SENSOR, SPI_MODE0);
+  /*!!*/  SPI.setClockDivider(SPI_SENSOR, 4);                 // set clock speed to 84/4 = 21 mHz. Max clock is 25mHz @ 4.5v
+  /*!!*/  selectSensorCell(0, 0, READ_Z);                     // set it analog switches to read column 0, row 0 and to read pressure
+  /*!!*/
+  /*!!*/  // initialize the SPI input port for reading the TI ADS7883 ADC
   /*!!*/  SPI.begin(SPI_ADC);
+  /*!!*/  SPI.setDataMode(SPI_ADC, SPI_MODE0);
+  /*!!*/  SPI.setClockDivider(SPI_ADC, 4);                    // set speed to 84/4 = 21 mHz. Max clock for ADC is 32 mHz @ 2.7-4.5v, 48mHz @ 4.5-5.5v
   /*!!*/
   /*!!*/  // Initialize the output enable line for the 2 LED display chips
   /*!!*/  pinMode(37, OUTPUT);
   /*!!*/  digitalWrite(37, HIGH);
-  /*!!*/
-  /*!!*/  // a failed DMA engine start means no sensing or LED output at all, halt deliberately
-  /*!!*/  // instead of booting a silently dead unit, the erase pin still allows reflashing
-  /*!!*/  if (!tta_init() || !tta_start()) {
-  /*!!*/    while (true);
-  /*!!*/  }
-  /*!!*/  initializeSensors();
   /*!!*/
   /*!!*/  if (switchPressAtStartup(0)) {
   /*!!*/    // if the global settings and switch 2 buttons are pressed at startup, the LinnStrument will do a global reset
@@ -1333,6 +1337,7 @@ void setup() {
   /*!!*/      pinMode(36, OUTPUT);
   /*!!*/      digitalWrite(36, HIGH);
   /*!!*/  
+  /*!!*/      startLedAndSensorEngine();
   /*!!*/      clearDisplay();
   /*!!*/  
   /*!!*/      adaptfont_draw_string(1, 0, LINNMODEL == 200 ? "FWUP" : "FWU", COLOR_RED);
@@ -1341,6 +1346,12 @@ void setup() {
   /*!!*/  }
   /*!!*/
   //*************************************************************************************************************************************************
+
+  // Only now, so that the check above reads the switches without the DMA engine and can always reach
+  // firmware upgrade mode. A failed start means no sensing or LED output at all, halt deliberately.
+  if (!startLedAndSensorEngine()) {
+    while (true);
+  }
 
   // initialize input pins for 2 foot switches
   pinMode(FOOT_SW_LEFT, INPUT_PULLUP);

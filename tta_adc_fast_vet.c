@@ -6,10 +6,10 @@
  *     for (;;) {
  *         active_request = requested_request; // { token, mux command }
  *         send(active_request.command);
- *         hide_leds_and_wait();
+ *         hide_leds();                        // not when they get the same again
  *         send(*tape->payload);               // two SPI words
+ *         wait_and_expose_leds();             // by the receiving side
  *         wait_and_read_adc();
- *         expose_leds();
  *         tape = tape->next;
  *     }
  *
@@ -31,10 +31,11 @@
  * before consuming the ADC mailbox.
  *
  * The LED nested loops still exist only as immutable repeated tape data.  No
- * descriptor count scales with columns, dither phases, or repeat count.
+ * descriptor count scales with columns, phases, or slots.
  */
 
 #include "tta_adc_fast_vet.h"
+#include "tta_led_tape.h"
 #include "dmac.h"
 
 #include <stdbool.h>
@@ -42,7 +43,7 @@
 #include <stdint.h>
 #include <string.h>
 
-/* SPI0 chip-select CSR indices (NPCS0/1/2). */
+/* SPI0 chip-select CSR indices (NPCS0/1/2/3). */
 #ifndef CS_LEDS
 #define CS_LEDS   0
 #endif
@@ -51,6 +52,11 @@
 #endif
 #ifndef CS_ADC
 #define CS_ADC    2
+#endif
+
+/* Unconnected on the Due. */
+#ifndef CS_NONE
+#define CS_NONE   3
 #endif
 
 /* LED output-enable pin (PC5 / Arduino pin 37). */
@@ -71,20 +77,7 @@ _Static_assert(MAXROWS == 8u, "TTA LED encoder assumes eight rows");
 
 #define TTA_COLS_200                    26u
 #define TTA_COLS_128                    17u
-#define TTA_LED_PHASES                  4u
 #define TTA_LED_WORDS                   2u
-
-/* Tape-length / LED-pacing knob: how many identical tape records each LED
- * phase occupies.  No descriptor count scales with it. */
-#ifndef TTA_LED_REPEATS_200
-#define TTA_LED_REPEATS_200             2u
-#endif
-#ifndef TTA_LED_REPEATS_128
-#define TTA_LED_REPEATS_128             3u
-#endif
-#ifndef TTA_LED_REPEATS_MAX
-#define TTA_LED_REPEATS_MAX             3u   /* LS-128 uses 3, LS-200 uses 2; sizes g_tape[] */
-#endif
 
 #ifndef TTA_LED_PRE_SHIFT_BEATS
 #define TTA_LED_PRE_SHIFT_BEATS         8u
@@ -95,16 +88,15 @@ _Static_assert(MAXROWS == 8u, "TTA LED encoder assumes eight rows");
 #ifndef TTA_LED_SCBR
 #define TTA_LED_SCBR                    4u
 #endif
-/* Global chip-select dead zone (MCK cycles).  Fast-Z needs this small;
- * 8 matches the fast transport experiments instead of burning ~3us per switch. */
+/* Global chip-select dead zone (MCK cycles).  Fast-Z needs this small. */
 #ifndef TTA_DLYBCS
 #define TTA_DLYBCS                      0u
 #endif
 
 /* Sensor request token space.  The token only tags an ADC result with the
- * request that produced it; correctness comes from the synchronous
- * single-flight protocol, not from the token width (any space >= 3 is safe
- * because the live token set spans at most two consecutive values).  Roll it
+ * request that produced it; correctness comes from only ever waiting for the
+ * last request, not from the token width (any space >= 4 is safe because the
+ * live token set spans at most three consecutive values).  Roll it
  * fast on purpose: an 8-bit mask wraps every 255 requests, i.e. every few ms
  * at scan rates, so the wrap/reuse path is exercised constantly instead of
  * being dead code that would only wrap after ~2^32 requests (~a day of
@@ -113,34 +105,31 @@ _Static_assert(MAXROWS == 8u, "TTA LED encoder assumes eight rows");
 #define TTA_SENSOR_TOKEN_MASK           0xffu
 #endif
 
-/* Tape record capacity. Sized for the largest runtime model: LS-200 needs
- * 26 x 4 x 2 = 208 records (TTA_LED_REPEATS_200 = 2), LS-128 needs 17 x 4 x 3 = 204
- * (TTA_LED_REPEATS_128 = 3). */
-#define TTA_TAPE_ENTRY_MAX 208u
-
-_Static_assert(TTA_COLS_200 * TTA_LED_PHASES * TTA_LED_REPEATS_200 <= TTA_TAPE_ENTRY_MAX,
-               "TTA_TAPE_ENTRY_MAX too small for LS-200");
-_Static_assert(TTA_COLS_128 * TTA_LED_PHASES * TTA_LED_REPEATS_128 <= TTA_TAPE_ENTRY_MAX,
-               "TTA_TAPE_ENTRY_MAX too small for LS-128");
+#define TTA_TAPE_ENTRY_MAX (TTA_COLS_200 * TTA_TAPE_SLOTS)
 
 /* One TX iteration:
  *   0 latch requested {token,command} -> active request
  *   1 sensor target SPI from active.command
- *   2 hide / pre-shift delay
- *   3 LED payload SPI[2]
- *   4 post-shift delay
- *   5 ADC SPI
- *   6 expose
+ *   2 stage the LED payload
+ *   3 hide the LEDs, unless they keep what they show
+ *   4 LED payload SPI[2]
+ *   5 post-shift delay
+ *   6 ADC SPI
  *   7 load next tape record
- *   8 patch next LED SADDR in pristine image
+ *   8 patch next payload SADDR in pristine image
  *   9 patch next tape-loader SADDR in pristine image
- *   A/B repair descriptors appended by tta_dmac_ring_close(). */
+ *   A/B repair descriptors appended by tta_dmac_ring_close().
+ *
+ * The LED chips show the bits that are being shifted in, so the LEDs have to be
+ * hidden for the whole shift.  This ring can't tell when that is over, since a
+ * descriptor that writes to the SPI is done when its last word is queued.  The
+ * RX ring exposes them, once the words have arrived. */
 #define TTA_TX_REQ_LATCH_I              0u
 #define TTA_TX_SENSOR_I                 1u
-#define TTA_TX_HIDE_I                   2u
-#define TTA_TX_LED_I                    3u
-#define TTA_TX_POST_I                   4u
-#define TTA_TX_EXPOSE_I                 5u
+#define TTA_TX_STAGE_I                  2u
+#define TTA_TX_HIDE_I                   3u
+#define TTA_TX_LED_I                    4u
+#define TTA_TX_POST_I                   5u
 #define TTA_TX_ADC_I                    6u
 #define TTA_TX_WALK_LOAD_I              7u
 #define TTA_TX_PATCH_LED_I              8u
@@ -153,30 +142,24 @@ _Static_assert(TTA_COLS_128 * TTA_LED_PHASES * TTA_LED_REPEATS_128 <= TTA_TAPE_E
 #define TTA_RX_SENSOR_I                 0u
 #define TTA_RX_LATCH_TOKEN_I            1u
 #define TTA_RX_LED_I                    2u
-#define TTA_RX_ADC_I                    3u
-#define TTA_RX_PUBLISH_TOKEN_I          4u
-#define TTA_RX_WORK_DESCS               5u
+#define TTA_RX_EXPOSE_I                 3u
+#define TTA_RX_ADC_I                    4u
+#define TTA_RX_PUBLISH_TOKEN_I          5u
+#define TTA_RX_WORK_DESCS               6u
 #define TTA_RX_TOTAL_DESCS              (TTA_RX_WORK_DESCS + 2u)
-
-_Static_assert(TTA_LED_REPEATS_200 > 0u &&
-               TTA_LED_REPEATS_200 <= TTA_LED_REPEATS_MAX,
-               "TTA_LED_REPEATS_200 is out of range");
-_Static_assert(TTA_LED_REPEATS_128 > 0u &&
-               TTA_LED_REPEATS_128 <= TTA_LED_REPEATS_MAX,
-               "TTA_LED_REPEATS_128 is out of range");
 
 /* -------------------------------------------------------------------------- */
 /* Public application storage                                                 */
 /* -------------------------------------------------------------------------- */
 
-uint8_t tta_led[TTA_PAD_COUNT] NFC_SRAM;
+uint16_t tta_led[TTA_PAD_COUNT] NFC_SRAM;
 
 /* -------------------------------------------------------------------------- */
 /* Model                                                                      */
 /* -------------------------------------------------------------------------- */
 
 static uint8_t g_cols;
-static uint8_t g_led_repeats;
+static const uint8_t *g_column_order;
 
 /* -------------------------------------------------------------------------- */
 /* Hardware word encoding                                                     */
@@ -287,80 +270,27 @@ static volatile uint32_t g_sensor_completed_token DMA_RX;
 /* LED framebuffer                                                            */
 /* -------------------------------------------------------------------------- */
 
-static volatile uint32_t
-    g_led_words[MAXCOLS][TTA_LED_PHASES][TTA_LED_WORDS] NFC_SRAM;
+/* What one tape record does with the LEDs: hide has the output enable pin, or
+ * nothing to keep them lit, and words has what goes out over the SPI. */
+typedef struct __attribute__((aligned(4))) {
+    volatile uint32_t hide;
+    volatile uint32_t words[TTA_LED_WORDS];
+} tta_led_payload_t;
 
-/* Cap total RGB drive without changing hue.  This makes multi-channel colours
- * comparable in perceived brightness to the primary colours while retaining
- * the 5 x 5 x 5 palette. */
-#ifndef TTA_LED_NORMALIZE_CAP
-#define TTA_LED_NORMALIZE_CAP             6u
-#endif
+#define TTA_LED_PAYLOAD_WORDS (1u + TTA_LED_WORDS)
+_Static_assert(sizeof(tta_led_payload_t) == TTA_LED_PAYLOAD_WORDS * sizeof(uint32_t),
+               "LED payload must have no padding");
 
-static uint8_t g_led_normalize_map[125];
-static uint8_t g_led_low_power_map[125];
+static tta_led_payload_t g_led_words[MAXCOLS][TTA_LED_PHASES] NFC_SRAM;
+/* Each column with all its rows off, for the tape's dark records. */
+static tta_led_payload_t g_led_dark_words[MAXCOLS] NFC_SRAM;
+/* Leaves the LEDs as they are: its words go to a chip select that nothing is
+ * connected to, so that every record has the same SPI traffic. */
+static tta_led_payload_t g_led_hold NFC_SRAM;
+/* DMA stages the current record's payload here. */
+static tta_led_payload_t g_led_now DMA_TX;
+
 static bool g_led_low_power;
-
-static void
-build_led_normalize_map(void)
-{
-    for (uint16_t color = 0u; color < 125u; ++color) {
-        const uint8_t r = (uint8_t)(color / 25u);
-        const uint8_t g = (uint8_t)((color / 5u) % 5u);
-        const uint8_t b = (uint8_t)(color % 5u);
-        const uint8_t total = (uint8_t)(r + g + b);
-        uint8_t nr = r, ng = g, nb = b;
-
-        if (total > TTA_LED_NORMALIZE_CAP) {
-            nr = (uint8_t)((r * TTA_LED_NORMALIZE_CAP) / total);
-            ng = (uint8_t)((g * TTA_LED_NORMALIZE_CAP) / total);
-            nb = (uint8_t)((b * TTA_LED_NORMALIZE_CAP) / total);
-        }
-
-        g_led_normalize_map[color] = (uint8_t)(nr * 25u + ng * 5u + nb);
-        g_led_low_power_map[color] =
-            (uint8_t)(((nr + 1u) / 2u) * 25u +
-                      ((ng + 1u) / 2u) * 5u +
-                      ((nb + 1u) / 2u));
-    }
-}
-
-/* colour -> four-phase dither mask:
- *   bits 0..3  R phases, 4..7 G phases, 8..11 B phases. */
-static const uint16_t g_led_dither_lut[256] = {
-    0x000u, 0x100u, 0x500u, 0x700u, 0xf00u, 0x010u, 0x110u, 0x510u,
-    0x710u, 0xf10u, 0x050u, 0x150u, 0x550u, 0x750u, 0xf50u, 0x070u,
-    0x170u, 0x570u, 0x770u, 0xf70u, 0x0f0u, 0x1f0u, 0x5f0u, 0x7f0u,
-    0xff0u, 0x001u, 0x101u, 0x501u, 0x701u, 0xf01u, 0x011u, 0x111u,
-    0x511u, 0x711u, 0xf11u, 0x051u, 0x151u, 0x551u, 0x751u, 0xf51u,
-    0x071u, 0x171u, 0x571u, 0x771u, 0xf71u, 0x0f1u, 0x1f1u, 0x5f1u,
-    0x7f1u, 0xff1u, 0x005u, 0x105u, 0x505u, 0x705u, 0xf05u, 0x015u,
-    0x115u, 0x515u, 0x715u, 0xf15u, 0x055u, 0x155u, 0x555u, 0x755u,
-    0xf55u, 0x075u, 0x175u, 0x575u, 0x775u, 0xf75u, 0x0f5u, 0x1f5u,
-    0x5f5u, 0x7f5u, 0xff5u, 0x007u, 0x107u, 0x507u, 0x707u, 0xf07u,
-    0x017u, 0x117u, 0x517u, 0x717u, 0xf17u, 0x057u, 0x157u, 0x557u,
-    0x757u, 0xf57u, 0x077u, 0x177u, 0x577u, 0x777u, 0xf77u, 0x0f7u,
-    0x1f7u, 0x5f7u, 0x7f7u, 0xff7u, 0x00fu, 0x10fu, 0x50fu, 0x70fu,
-    0xf0fu, 0x01fu, 0x11fu, 0x51fu, 0x71fu, 0xf1fu, 0x05fu, 0x15fu,
-    0x55fu, 0x75fu, 0xf5fu, 0x07fu, 0x17fu, 0x57fu, 0x77fu, 0xf7fu,
-    0x0ffu, 0x1ffu, 0x5ffu, 0x7ffu, 0xfffu, 0x000u, 0x100u, 0x500u,
-    0x700u, 0xf00u, 0x010u, 0x110u, 0x510u, 0x710u, 0xf10u, 0x050u,
-    0x150u, 0x550u, 0x750u, 0xf50u, 0x070u, 0x170u, 0x570u, 0x770u,
-    0xf70u, 0x0f0u, 0x1f0u, 0x5f0u, 0x7f0u, 0xff0u, 0x001u, 0x101u,
-    0x501u, 0x701u, 0xf01u, 0x011u, 0x111u, 0x511u, 0x711u, 0xf11u,
-    0x051u, 0x151u, 0x551u, 0x751u, 0xf51u, 0x071u, 0x171u, 0x571u,
-    0x771u, 0xf71u, 0x0f1u, 0x1f1u, 0x5f1u, 0x7f1u, 0xff1u, 0x005u,
-    0x105u, 0x505u, 0x705u, 0xf05u, 0x015u, 0x115u, 0x515u, 0x715u,
-    0xf15u, 0x055u, 0x155u, 0x555u, 0x755u, 0xf55u, 0x075u, 0x175u,
-    0x575u, 0x775u, 0xf75u, 0x0f5u, 0x1f5u, 0x5f5u, 0x7f5u, 0xff5u,
-    0x007u, 0x107u, 0x507u, 0x707u, 0xf07u, 0x017u, 0x117u, 0x517u,
-    0x717u, 0xf17u, 0x057u, 0x157u, 0x557u, 0x757u, 0xf57u, 0x077u,
-    0x177u, 0x577u, 0x777u, 0xf77u, 0x0f7u, 0x1f7u, 0x5f7u, 0x7f7u,
-    0xff7u, 0x00fu, 0x10fu, 0x50fu, 0x70fu, 0xf0fu, 0x01fu, 0x11fu,
-    0x51fu, 0x71fu, 0xf1fu, 0x05fu, 0x15fu, 0x55fu, 0x75fu, 0xf5fu,
-    0x07fu, 0x17fu, 0x57fu, 0x77fu, 0xf7fu, 0x0ffu, 0x1ffu, 0x5ffu,
-    0x7ffu, 0xfffu, 0x000u, 0x100u, 0x500u, 0x700u, 0xf00u, 0x010u,
-};
 
 /* Spread four phase bits to four bytes of 0/1. */
 static const uint32_t g_led_phase_spread[16] = {
@@ -370,35 +300,43 @@ static const uint32_t g_led_phase_spread[16] = {
     0x01010000u, 0x01010001u, 0x01010100u, 0x01010101u,
 };
 
+/* The LED chain is addressed by the TACTILE column number directly (stock
+ * refreshLedColumn: ledColShifted = actualCol << 2).  COL_INDEX is only the
+ * refresh ORDER (non-sequential column lighting), not an address remap. */
+static uint8_t
+led_column_address(uint8_t logical_col)
+{
+    uint8_t shifted = (uint8_t)(logical_col << 2u);
+    if ((logical_col & 16u) == 0u) shifted |= 0x80u;
+    return (uint8_t)~shifted;
+}
+
+/* The level in the low four bits, halved in low power mode without going dark. */
+static uint8_t
+led_level(uint16_t color)
+{
+    const uint8_t level = (uint8_t)(color & 0x0fu);
+    return g_led_low_power ? (uint8_t)((level + 1u) / 2u) : level;
+}
+
 static void
 encode_led_column(uint8_t logical_col,
                   uint32_t out[TTA_LED_PHASES][TTA_LED_WORDS])
 {
-    /* The LED chain is addressed by the TACTILE column number directly (stock
-     * refreshLedColumn: ledColShifted = actualCol << 2).  COL_INDEX is only the
-     * refresh ORDER (non-sequential column lighting), not an address remap. */
-    uint8_t shifted = (uint8_t)(logical_col << 2u);
-    if ((logical_col & 16u) == 0u) shifted |= 0x80u;
-    const uint8_t column = (uint8_t)~shifted;
+    const uint8_t column = led_column_address(logical_col);
 
     uint32_t rphase = 0u;
     uint32_t gphase = 0u;
     uint32_t bphase = 0u;
 
-    const uint8_t *const colours = &tta_led[(uint16_t)logical_col * MAXROWS];
+    const uint16_t *const colours = &tta_led[(uint16_t)logical_col * MAXROWS];
 
     for (uint8_t row = 0u; row < MAXROWS; ++row) {
-        uint8_t color = colours[row];
-        if (color > 124u) color = 124u;
-        const uint8_t mapped = g_led_low_power
-            ? g_led_low_power_map[color]
-            : g_led_normalize_map[color];
-        const uint16_t d = g_led_dither_lut[mapped];
-        const uint32_t bit = 1u << row;
+        const uint16_t color = colours[row];
 
-        rphase |= g_led_phase_spread[(d >> 0u) & 0x0fu] * bit;
-        gphase |= g_led_phase_spread[(d >> 4u) & 0x0fu] * bit;
-        bphase |= g_led_phase_spread[(d >> 8u) & 0x0fu] * bit;
+        rphase |= g_led_phase_spread[led_level(color >> 8u)] << row;
+        gphase |= g_led_phase_spread[led_level(color >> 4u)] << row;
+        bphase |= g_led_phase_spread[led_level(color)] << row;
     }
 
     for (uint8_t phase = 0u; phase < TTA_LED_PHASES; ++phase) {
@@ -425,7 +363,7 @@ encode_led_column(uint8_t logical_col,
 /* -------------------------------------------------------------------------- */
 
 typedef struct __attribute__((aligned(4))) {
-    uint32_t payload; /* -> uint32_t[2] SPI_TDR words */
+    uint32_t payload; /* -> tta_led_payload_t */
     uint32_t next;    /* -> next tta_tape_entry_t */
 } tta_tape_entry_t;
 
@@ -433,7 +371,6 @@ _Static_assert(sizeof(tta_tape_entry_t) == 2u * sizeof(uint32_t),
                "tape entry must remain two DMA words");
 
 static tta_tape_entry_t g_tape[TTA_TAPE_ENTRY_MAX] DMA_TX;
-static uint16_t g_tape_count;
 
 /* DMA stages exactly one NEXT record here before patching the pristine ring. */
 static volatile tta_tape_entry_t g_walk DMA_TX;
@@ -446,42 +383,50 @@ build_led_words(void)
         encode_led_column(col, words);
 
         for (uint8_t phase = 0u; phase < TTA_LED_PHASES; ++phase) {
-            g_led_words[col][phase][0] = words[phase][0];
-            g_led_words[col][phase][1] = words[phase][1];
+            g_led_words[col][phase].hide = PIN_LED_OE;
+            g_led_words[col][phase].words[0] = words[phase][0];
+            g_led_words[col][phase].words[1] = words[phase][1];
         }
+
+        g_led_dark_words[col].hide = PIN_LED_OE;
+        g_led_dark_words[col].words[0] =
+            tta_dmac_spi_word((uint16_t)(led_column_address(col) << 8u), CS_LEDS, false);
+        g_led_dark_words[col].words[1] = tta_dmac_spi_word(0u, CS_LEDS, true);
     }
+
+    g_led_hold.hide = 0u;
+    g_led_hold.words[0] = tta_dmac_spi_word(0u, CS_NONE, false);
+    g_led_hold.words[1] = tta_dmac_spi_word(0u, CS_NONE, true);
     __DMB();
 }
 
 static bool
 build_tape(void)
 {
-    uint16_t n = 0u;
+    const uint16_t slots = (uint16_t)TTA_TAPE_SLOTS;
 
-    for (uint8_t col = 0u; col < g_cols; ++col) {
-        for (uint8_t phase = 0u; phase < TTA_LED_PHASES; ++phase) {
-            for (uint8_t repeat = 0u; repeat < g_led_repeats; ++repeat) {
-                if (n >= TTA_TAPE_ENTRY_MAX)
-                    return false;
-                g_tape[n].payload =
-                    (uint32_t)(uintptr_t)&g_led_words[col][phase][0];
-                ++n;
-            }
+    if (g_cols == 0u || (uint32_t)g_cols * slots > TTA_TAPE_ENTRY_MAX)
+        return false;
+
+    for (uint8_t position = 0u; position < g_cols; ++position) {
+        const uint8_t col = g_column_order[position];
+        if (col >= g_cols)
+            return false;
+
+        for (uint16_t slot = 0u; slot < slots; ++slot) {
+            const uint8_t phase = tta_tape_slot_phase(slot);
+            const tta_led_payload_t *const payload =
+                (phase == TTA_TAPE_DARK) ? &g_led_dark_words[col]
+                : tta_tape_slot_holds(slot) ? &g_led_hold
+                : &g_led_words[col][phase];
+            g_tape[(uint16_t)position * slots + slot].payload = (uint32_t)(uintptr_t)payload;
         }
     }
 
-    if (n == 0u)
-        return false;
+    const uint16_t count = (uint16_t)(g_cols * slots);
+    for (uint16_t i = 0u; i < count; ++i)
+        g_tape[i].next = (uint32_t)(uintptr_t)&g_tape[(i + 1u < count) ? i + 1u : 0u];
 
-    g_tape_count = n;
-
-    for (uint16_t i = 0u; i < g_tape_count; ++i) {
-        const uint16_t next =
-            (uint16_t)((i + 1u < g_tape_count) ? (i + 1u) : 0u);
-        g_tape[i].next = (uint32_t)(uintptr_t)&g_tape[next];
-    }
-
-    g_walk = g_tape[(g_tape_count > 1u) ? 1u : 0u];
     __DMB();
     return true;
 }
@@ -523,47 +468,47 @@ build_tx_ring(void)
     /* 1: use the command from the SNAPSHOT, never the live CPU request. */
     tta_dmac_desc_spi_tx(&g_tx_clean[TTA_TX_SENSOR_I],
                          (const uint32_t *)&g_sensor_active.command,
-                         1u, &g_tx_live[TTA_TX_HIDE_I]);
+                         1u, &g_tx_live[TTA_TX_STAGE_I]);
 
-    /* 2: hide immediately, burn deterministic AHB beats before shifting. */
+    /* 2: current tape element.  This SADDR is patched in the pristine image
+     * near the end of every iteration. */
+    tta_dmac_desc_copy(&g_tx_clean[TTA_TX_STAGE_I],
+                       (const void *)(uintptr_t)g_tape[0].payload,
+                       (void *)&g_led_now,
+                       TTA_LED_PAYLOAD_WORDS, &g_tx_live[TTA_TX_HIDE_I]);
+
+    /* 3: hide immediately, burn deterministic AHB beats before shifting. */
     tta_dmac_desc_write(&g_tx_clean[TTA_TX_HIDE_I],
-                        &g_oe_mask, &PIOC->PIO_SODR,
+                        &g_led_now.hide, &PIOC->PIO_SODR,
                         TTA_LED_PRE_SHIFT_BEATS,
                         &g_tx_live[TTA_TX_LED_I]);
 
-    /* 3: current tape element.  This SADDR is patched in the pristine image
-     * near the end of every iteration. */
+    /* 4: the LED words. */
     tta_dmac_desc_spi_tx(&g_tx_clean[TTA_TX_LED_I],
-                         (const uint32_t *)(uintptr_t)g_tape[0].payload,
+                         (const uint32_t *)&g_led_now.words[0],
                          TTA_LED_WORDS,
                          &g_tx_live[TTA_TX_POST_I]);
 
-    /* 4: keep outputs blank while the sensor mux settles after the LED shift. */
+    /* 5: a pause for the sensor mux to settle. */
     tta_dmac_desc_write(&g_tx_clean[TTA_TX_POST_I],
                          &g_spin_word, &g_spin_sink,
                          TTA_LED_POST_SHIFT_BEATS,
                          &g_tx_live[TTA_TX_ADC_I]);
 
-    /* 5: sample with LEDs blanked, avoiding LED-drive noise in the ADC read. */
+    /* 6: sample. */
     tta_dmac_desc_spi_tx(&g_tx_clean[TTA_TX_ADC_I],
                          &g_adc_cmd, 1u,
-                          &g_tx_live[TTA_TX_EXPOSE_I]);
-
-    /* 6: expose the newly shifted LED state after the ADC transfer. */
-    tta_dmac_desc_write(&g_tx_clean[TTA_TX_EXPOSE_I],
-                         &g_oe_expose_mask, &PIOC->PIO_CODR,
-                         1u, &g_tx_live[TTA_TX_WALK_LOAD_I]);
+                         &g_tx_live[TTA_TX_WALK_LOAD_I]);
 
     /* 7: prefetch NEXT LED tape record. */
-    const uint16_t first_next = (g_tape_count > 1u) ? 1u : 0u;
     tta_dmac_desc_copy(&g_tx_clean[TTA_TX_WALK_LOAD_I],
-                       &g_tape[first_next], (void *)&g_walk,
+                       &g_tape[1], (void *)&g_walk,
                        2u, &g_tx_live[TTA_TX_PATCH_LED_I]);
 
-    /* 8: next.payload -> pristine LED descriptor SADDR. */
+    /* 8: next.payload -> pristine payload descriptor SADDR. */
     tta_dmac_desc_write(&g_tx_clean[TTA_TX_PATCH_LED_I],
                         (const uint32_t *)&g_walk.payload,
-                        &g_tx_clean[TTA_TX_LED_I].SADDR,
+                        &g_tx_clean[TTA_TX_STAGE_I].SADDR,
                         1u, &g_tx_live[TTA_TX_PATCH_WALK_I]);
 
     /* 9: next.next -> pristine tape-loader SADDR. */
@@ -609,15 +554,20 @@ build_rx_ring(void)
     tta_dmac_desc_set(&g_rx_clean[TTA_RX_LED_I],
                       &SPI0->SPI_RDR, (void *)&g_rx_sink,
                       TTA_LED_WORDS, ctrlb_spi_rx_fixed_dst(),
-                      &g_rx_live[TTA_RX_ADC_I]);
+                      &g_rx_live[TTA_RX_EXPOSE_I]);
 
-    /* 3: capture ADC result FIRST. */
+    /* 3: the LED words have arrived, show them. */
+    tta_dmac_desc_write(&g_rx_clean[TTA_RX_EXPOSE_I],
+                        &g_oe_expose_mask, &PIOC->PIO_CODR,
+                        1u, &g_rx_live[TTA_RX_ADC_I]);
+
+    /* 4: capture ADC result FIRST. */
     tta_dmac_desc_set(&g_rx_clean[TTA_RX_ADC_I],
                       &SPI0->SPI_RDR, (void *)&g_adc_rdr,
                       1u, ctrlb_spi_rx_fixed_dst(),
                       &g_rx_live[TTA_RX_PUBLISH_TOKEN_I]);
 
-    /* 4: publish the exact request token LAST.  Observing this token on the CPU
+    /* 5: publish the exact request token LAST.  Observing this token on the CPU
      * side means the ADC mailbox already contains a result for that request. */
     tta_dmac_desc_write(&g_rx_clean[TTA_RX_PUBLISH_TOKEN_I],
                         (const uint32_t *)&g_rx_token_latch,
@@ -641,6 +591,8 @@ apply_spi(void)
     SPI0->SPI_CSR[CS_LEDS] =
         SPI_CSR_NCPHA | SPI_CSR_BITS_16_BIT | SPI_CSR_CSAAT |
         SPI_CSR_SCBR(TTA_LED_SCBR) | SPI_CSR_DLYBCT(0u);
+
+    SPI0->SPI_CSR[CS_NONE] = SPI0->SPI_CSR[CS_LEDS];
 
     SPI0->SPI_CSR[CS_SENSOR] =
         SPI_CSR_NCPHA | SPI_CSR_BITS_16_BIT |
@@ -769,14 +721,13 @@ tta_sensor_latest_raw(void)
 /* -------------------------------------------------------------------------- */
 
 bool
-tta_init(void)
+tta_init(const uint8_t *column_order)
 {
-    if (g_running) return false;
+    if (g_running || column_order == NULL) return false;
+
+    g_column_order = column_order;
 
     g_cols = (LINNMODEL == 128) ? TTA_COLS_128 : TTA_COLS_200;
-    g_led_repeats = (LINNMODEL == 128)
-                        ? (uint8_t)TTA_LED_REPEATS_128
-                        : (uint8_t)TTA_LED_REPEATS_200;
     if (NUMCOLS != g_cols) return false;
 
     memset(tta_led, 0, sizeof(tta_led));
@@ -799,7 +750,6 @@ tta_init(void)
     g_sensor_active.token = 0u;
     g_led_low_power = false;
 
-    build_led_normalize_map();
     build_led_words();
     if (!build_tape() || !build_tx_ring() || !build_rx_ring())
         return false;
@@ -814,12 +764,9 @@ tta_init(void)
 static void
 reset_dma_cursor(void)
 {
-    const uint16_t first_next = (g_tape_count > 1u) ? 1u : 0u;
-
-    g_tx_clean[TTA_TX_LED_I].SADDR = g_tape[0].payload;
-    g_tx_clean[TTA_TX_WALK_LOAD_I].SADDR =
-        (uint32_t)(uintptr_t)&g_tape[first_next];
-    g_walk = g_tape[first_next];
+    g_tx_clean[TTA_TX_STAGE_I].SADDR = g_tape[0].payload;
+    g_tx_clean[TTA_TX_WALK_LOAD_I].SADDR = g_tape[0].next;
+    g_walk = g_tape[1];
 
     tta_dmac_copy_desc_image(g_tx_ring.live, g_tx_ring.clean,
                              (uint16_t)(g_tx_ring.work_count + 2u));
@@ -832,7 +779,7 @@ bool
 tta_start(void)
 {
     if (g_running) return false;
-    if (!g_initialized && !tta_init()) return false;
+    if (!g_initialized) return false;
 
     reset_dma_cursor();
     g_adc_rdr = 0u;
@@ -877,11 +824,11 @@ tta_led_commit(uint32_t dirty_columns)
         encode_led_column(col, words);
 
         /* Fixed payload addresses keep the tape immutable.  Each 32-bit
-         * store is atomic on this core/AHB path.  Publish low then high makes
-         * the most likely mixed case benign on the repeated exposure. */
+         * store is atomic on this core/AHB path.  A record staged between two
+         * stores shows a mix of old and new for one phase, too short to see. */
         for (uint8_t phase = 0u; phase < TTA_LED_PHASES; ++phase) {
-            g_led_words[col][phase][1] = words[phase][1];
-            g_led_words[col][phase][0] = words[phase][0];
+            g_led_words[col][phase].words[1] = words[phase][1];
+            g_led_words[col][phase].words[0] = words[phase][0];
         }
     }
 
@@ -908,4 +855,10 @@ tta_led_set_enabled(bool enabled)
         PIOC->PIO_SODR = g_oe_mask;
     else if (!g_running)
         PIOC->PIO_CODR = g_oe_mask;
+}
+
+bool
+tta_running(void)
+{
+    return g_running;
 }

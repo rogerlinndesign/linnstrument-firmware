@@ -112,6 +112,10 @@ public:
 
   // the colour a firmware LED colour number lights a pad with
   static juce::Colour ledColourFor(int color);
+  static juce::Colour ledColourFor(const firmware::Led& led);
+  static bool ledLit(const firmware::Led& led);
+  // how bright a mixed color looks, from 0 to 1
+  static float ledStrength(const firmware::Led& led);
   // the ink of a label printed on a switch, dark enough to read on its light in every colour
   static juce::Colour switchInk();
 
