@@ -705,7 +705,21 @@ struct SplitSettings {
 enum SleepAnimationType {
   animationNone,
   animationStore,
-  animationChristmas
+  animationChristmas,
+  animationClouds
+};
+
+// a snowflake of the Christmas animation, y in 256ths of a cell down from the top
+struct ChristmasFlake {
+  byte col;
+  byte speed;
+  short y;
+};
+
+// the lights of the normal display, and what the fingers that are shown leave on top of them
+struct PromoStage {
+  uint16_t background[MAXCOLS][MAXROWS];
+  byte glow[MAXCOLS][MAXROWS];
 };
 
 enum SplitHandednessType {

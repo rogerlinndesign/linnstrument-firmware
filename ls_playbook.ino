@@ -1,4 +1,4 @@
-/*************************** ls_playbook: Displays a playbook of images ***************************
+/************************* ls_playbook: LinnStrument Christmas animation **************************
 Copyright 2023 Roger Linn Design (https://www.rogerlinndesign.com)
 
 Licensed under the Apache License, Version 2.0 (the "License");
@@ -13,198 +13,119 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 ***************************************************************************************************
-This cycles through a series of images to creation an animated playbook.
+A lit tree and a cabin in the snow, in a few plain shapes so that they're recognized at a glance.
 **************************************************************************************************/
 
-const int CHRISTMAS_FRAME_COUNT = 7;
-const char* CHRISTMAS_FRAMES_200[CHRISTMAS_FRAME_COUNT] = {
-    " W    W       W    W  W   "
-    "  W W  G    W  W    W    W"
-    "      GGRW    W      G    "
-    "   W  RGG       WG  RGG W "
-    "  W WGGGGGW W   RGG GGR   "
-    "     RGGRG    W GGRGGRGG W"
-    " W  GGRGGGGW   GRGGGGGGRG "
-    " WWWWWWYWWWWWWWWWYWWWYWWWW",
+// *: the star, G: branches, r, y and b: balls in the tree, T: trunk, R: roof, H: wall,
+// F: window, W: snow on the ground
+const char* const CHRISTMAS_SCENERY_200[MAXROWS] = {
+  "      *                   ",
+  "      G                   ",
+  "     GGr      RRR         ",
+  "    GyGGG    RRRRR   G    ",
+  "     GGG    RRRRRRR GGy   ",
+  "    GGGbG    HFHFH  rGG   ",
+  "   GrGGGyG   HFHFH GGGbG  ",
+  " WWWWWTWWWWWWWWWWWWWWTWWWW"
+};
+const char* const CHRISTMAS_SCENERY_128[MAXROWS] = {
+  "     *           ",
+  "     G           ",
+  "    GGr     RRR  ",
+  "   GyGGG   RRRRR ",
+  "    GGG   RRRRRRR",
+  "   GGGbG   HFHFH ",
+  "  GrGGGyG  HFHFH ",
+  " WWWWTWWWWWWWWWWW"
+};
 
-    " W     W   W     W        "
-    " W    WG      W    W  W   "
-    "  W W GGR   W  W    WG   W"
-    "      RGGW    W  G  RGG   "
-    "   W GGGGG      RGG GGR W "
-    "  W WRGGRGW W   GGRGGRGG  "
-    "    GGRGGGG   WGRGGGGGGRGW"
-    " WWWWWWYWWWWWWWWWYWWWYWWWW",
+#define CHRISTMAS_FLAKES  6
 
-    "              W     W    W"
-    " W     G   W     W        "
-    " W    GGR     W    W GW   "
-    "  W W RGG   W  W G  RGG  W"
-    "     GGGGG    W RGG GGR   "
-    "   W RGGRG      GGRGGRGGW "
-    "  W GGRGGGG W  GRGGGGGGRG "
-    " WWWWWWYWWWWWWWWWYWWWYWWWW",
-
-    "  W W W   W W     W   W   "
-    "       G      W     W    W"
-    " W    GGR  W     W   G    "
-    " W    RGG     W  G WRGG   "
-    "  W WGGGGG  W  WRGG GGR  W"
-    "     RGGRG    W GGRGGRGG  "
-    "   WGGRGGGG    GRGGGGGGRG "
-    " WWWWWWYWWWWWWWWWYWWWYWWWW",
-
-    "   W            W       W "
-    "  W W WG  W W     W   W   "
-    "      GGR     W     WG   W"
-    " W    RGG  W     G  RGG   "
-    " W   GGGGG    W RGGWGGR   "
-    "  W WRGGRG  W  WGGRGGRGG W"
-    "    GGRGGGG   WGRGGGGGGRG "
-    " WWWWWWYWWWWWWWWWYWWWYWWWW",
-
-    "         W    W           "
-    "   W   G        W       W "
-    "  W W GGR W W     W  GW   "
-    "      RGG     W  G  RGG  W"
-    " W   GGGGG W    RGG GGR   "
-    " W   RGGRG    W GGRGGRGG  "
-    "  W GGRGGGG W  GRGGGGGGRGW"
-    " WWWWWWYWWWWWWWWWYWWWYWWWW",
-
-    "  W W       W  W    W    W"
-    "       G W    W           "
-    "   W  GGR       W    G  W "
-    "  W W RGG W W    GW RGG   "
-    "     GGGGG    W RGG GGR  W"
-    " W   RGGRG W    GGRGGRGG  "
-    " W  GGRGGGG   WGRGGGGGGRG "
-    " WWWWWWYWWWWWWWWWYWWWYWWWW"
-  };
-const char* CHRISTMAS_FRAMES_128[CHRISTMAS_FRAME_COUNT] = {
-    "  W    W       W          "
-    " W W W  G    W  W         "
-    "       GGRW    W          "
-    "    W  RGG                "
-    "   W WGGGGGW W            "
-    " W    RGGRG    W          "
-    "  W  GGRGGGGW             "
-    " WWWWWWWYWWWWWWWW         ",
-
-    "  W     W   W             "
-    "  W    WG      W          "
-    " W W W GGR   W  W         "
-    "       RGGW    W          "
-    "    W GGGGG               "
-    "   W WRGGRGW W            "
-    " W   GGRGGGG   W          "
-    " WWWWWWWYWWWWWWWW         ",
-
-    " W             W          "
-    "  W     G   W             "
-    "  W    GGR     W          "
-    " W W W RGG   W  W         "
-    "      GGGGG    W          "
-    "    W RGGRG               "
-    "   W GGRGGGG W            "
-    " WWWWWWWYWWWWWWWW         ",
-
-    "   W W W   W W            "
-    " W      G      W          "
-    "  W    GGR  W             "
-    "  W    RGG     W          "
-    " W W WGGGGG  W  W         "
-    "      RGGRG    W          "
-    "    WGGRGGGG              "
-    " WWWWWWWYWWWWWWWW         ",
-
-    "    W                     "
-    "   W W WG  W W            "
-    " W     GGR     W          "
-    "  W    RGG  W             "
-    "  W   GGGGG    W          "
-    " W W WRGGRG  W  W         "
-    "     GGRGGGG   W          "
-    " WWWWWWWYWWWWWWWW         ",
-
-    "          W    W          "
-    "    W   G                 "
-    "   W W GGR W W            "
-    " W     RGG     W          "
-    "  W   GGGGG W             "
-    "  W   RGGRG    W          "
-    " W W GGRGGGG W  W         "
-    " WWWWWWWYWWWWWWWW         ",
-
-    " W W W       W  W         "
-    "        G W    W          "
-    "    W  GGR                "
-    "   W W RGG W W            "
-    " W    GGGGG    W          "
-    "  W   RGGRG W             "
-    "  W  GGRGGGG   W          "
-    " WWWWWWWYWWWWWWWW         "
-  };
-
-void playChristmasAnimation() {
-  if (LINNMODEL == 200) {
-    playPlayBook(CHRISTMAS_FRAME_COUNT, CHRISTMAS_FRAMES_200);
+uint16_t christmasSceneryRgb(char kind, byte col, byte row, unsigned long now) {
+  // the balls each go at their own pace, and never get so dim that they're lost in the tree
+  int brightness = 150 + animationSine((int)(now >> 3) / (2 + (animationCellNumber(col, row) & 1)) +
+                                       animationCellNumber(row, col)) * 105 / 255;
+  switch (kind) {
+    case '*': return 0xfb0;
+    case 'G': return 0x060;
+    case 'r': return hueToRgb(0, 255, brightness);
+    case 'y': return hueToRgb(150, 255, brightness);
+    case 'b': return hueToRgb(900, 220, brightness);
+    case 'T': return 0x410;
+    case 'R': return 0x800;
+    case 'H': return 0x310;
+    case 'F': return 0xc70;
+    case 'W': return 0x666;
   }
-  else if (LINNMODEL == 128) {
-    playPlayBook(CHRISTMAS_FRAME_COUNT, CHRISTMAS_FRAMES_128);
+  // unlit, since even the dimmest blue blurs what's in front of it, and stars look like snow
+  return 0x000;
+}
+
+// each in a column that has none near the top, so that they never line up
+void startChristmasFlake(ChristmasFlake* flakes, byte count, byte flake) {
+  byte col;
+  boolean taken;
+  byte tries = 0;
+  do {
+    col = random(1, NUMCOLS);
+    taken = false;
+    for (byte i = 0; i < count; ++i) {
+      taken |= i != flake && abs(flakes[i].col - col) < 2 && flakes[i].y < 5 * 256;
+    }
+  } while (taken && ++tries < 10);
+  flakes[flake].col = col;
+  flakes[flake].y = -256;
+  flakes[flake].speed = random(9, 14);
+}
+
+void drawChristmasScene(uint16_t picture[MAXCOLS][MAXROWS], const char* const* scenery, unsigned long now) {
+  for (byte col = 1; col < NUMCOLS; ++col) {
+    for (byte row = 0; row < NUMROWS; ++row) {
+      picture[col][row] = christmasSceneryRgb(scenery[NUMROWS - 1 - row][col], col, row, now);
+    }
+    performContinuousTasks();
   }
 }
 
-void playPlayBook(int totalFrames, const char** playbook) {
-  Device.sleepAnimationActive = true;
-  storeSettings();
+// each flake is on one cell at a time, since sharing it between cells smears it
+void drawChristmasSnow(uint16_t picture[MAXCOLS][MAXROWS], ChristmasFlake* flakes, byte count) {
+  for (byte i = 0; i < count; ++i) {
+    ChristmasFlake& flake = flakes[i];
+    flake.y += flake.speed;
+    if (flake.y >= 7 * 256) startChristmasFlake(flakes, count, i);
+    if (flake.y < 0) continue;
+    // behind the tree and the cabin
+    uint16_t& rgb = picture[flake.col][NUMROWS - 1 - (flake.y >> 8)];
+    if (rgb == 0) rgb = 0x999;
+  }
+}
 
-  setDisplayMode(displayAnimation);
-  clearFullDisplay();
+void playChristmasAnimation() {
+  beginSleepAnimation();
+  const char* const* scenery = LINNMODEL == 200 ? CHRISTMAS_SCENERY_200 : CHRISTMAS_SCENERY_128;
 
-  int frameIndex = 0;
+  ChristmasFlake flakes[CHRISTMAS_FLAKES];
+  byte flakeCount = LINNMODEL == 200 ? CHRISTMAS_FLAKES : CHRISTMAS_FLAKES * 2 / 3;
+  memset(flakes, 0, sizeof(flakes));
+  for (byte i = 0; i < flakeCount; ++i) {
+    startChristmasFlake(flakes, flakeCount, i);
+    flakes[i].y = random(-256, 7 * 256);
+  }
+
+  unsigned long start = millis();
   while (!stopAnimation) {
-    animationActive = true;
-    const char* frameData = playbook[frameIndex];
-    startBufferedLeds();
-    for (int r = MAXROWS-1; r >= 0; --r) {
-      for (int c = 0; c < MAXCOLS; ++c) {
-        setLed(c, r, colorCharToNumber(*frameData), cellOn);
-        frameData++;
+    unsigned long now = calcTimeDelta(millis(), start);
+    uint16_t picture[MAXCOLS][MAXROWS];
+    drawChristmasScene(picture, scenery, now);
+    drawChristmasSnow(picture, flakes, flakeCount);
+
+    for (byte col = 1; col < NUMCOLS; ++col) {
+      for (byte row = 0; row < NUMROWS; ++row) {
+        setLedRgb(col, row, picture[col][row], cellOn, LED_LAYER_MAIN);
       }
       performContinuousTasks();
     }
-    finishBufferedLeds();
-    delayUsecWithScanning(400000);
-    animationActive = false;
-
-    if (++frameIndex >= totalFrames) {
-      frameIndex = 0;
-    }
+    delayUsecWithScanning(ANIMATION_PICTURE_USEC);
   }
-  stopAnimation = false;
-  animationActive = false;
-  clearFullDisplay();
-  Device.sleepAnimationActive = false;
-  storeSettings();
-
-  lastTouchMoment = millis();
-  setDisplayMode(displayNormal);
-  updateDisplay();
-}
-
-byte colorCharToNumber(char color) {
-  switch (color) {
-    case 'B': return 5;
-    case 'C': return 4;
-    case 'G': return 3;
-    case 'L': return 10;
-    case 'M': return 6;
-    case 'O': return 9;
-    case 'P': return 11;
-    case 'R': return 1;
-    case 'W': return 8;
-    case 'Y': return 2;
-  }
-  return 0;
+  endSleepAnimation();
 }

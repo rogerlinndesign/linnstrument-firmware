@@ -222,11 +222,16 @@ void playSleepAnimation() {
     case animationChristmas:
       playChristmasAnimation();
       break;
+    case animationClouds:
+      playCloudsAnimation();
+      break;
   }
 }
 
 // checks to see if it's time to sleep LinnStrument
 inline void checkSleep(unsigned long now) {
+  // not in the middle of a repaint, which would only end after the animation
+  if (bufferedLeds == 1) return;
   if (Device.sleepActive && Device.sleepDelay > 0 && displayMode != displayAnimation && displayMode != displaySleep &&
       calcTimeDelta(now, lastTouchMoment) > Device.sleepDelay * 60000) {
     playSleepAnimation();

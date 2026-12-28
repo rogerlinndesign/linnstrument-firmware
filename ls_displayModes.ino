@@ -1329,6 +1329,9 @@ void paintSleepConfig() {
         case animationChristmas:
           adaptfont_draw_string(0, 0, "XMS", globalColor, true);
           break;
+        case animationClouds:
+          adaptfont_draw_string(0, 0, "CLD", globalColor, true);
+          break;
       }
       break;
     case 0:

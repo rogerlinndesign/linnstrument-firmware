@@ -358,8 +358,10 @@ File map:
   restore settings and projects, switch to MIDI mode.
 * `tools/virtual/`: the Virtual LinnStrument app, see "Virtual LinnStrument"
   above.
-* `ls_leds.ino`, `ls_font.ino`, `ls_touchanim.ino`, `ls_playbook.ino`,
-  `ls_promo.ino`: LED driving, text rendering, animations.
+* `ls_leds.ino`, `ls_font.ino`, `ls_touchanim.ino`: LED driving, text rendering,
+  the animation around a touch.
+* `ls_animations.ino`, `ls_playbook.ino`, `ls_promo.ino`: what the sleep
+  animations share with the clouds, Christmas and Store.
 * `ls_switches.ino`: the two panel switches and two foot switches, and the
   switch assignments.
 * `ls_faders.ino`, `ls_numericDataChange.ino`: CC fader screens and
@@ -421,7 +423,7 @@ What differs, and where:
   (`ls_font.ino`), with shorter labels ("SAM" for "SAME").
 * Sequencer: patterns are 16 steps on a 200 and 8 on a 128, and the per-step
   faders are only shown on a 200 (`ls_sequencer.ino`).
-* Animations and the manufacturing test have separate frames and cell lists.
+* The Christmas scenery and the manufacturing test have a variant for each.
 
 Rules that follow:
 

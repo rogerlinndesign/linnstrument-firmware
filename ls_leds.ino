@@ -247,17 +247,6 @@ void setLed(byte col, byte row, byte color, CellDisplay disp, byte layer) {
   }
 }
 
-// amount: 0 is all of a, 255 all of b
-uint16_t mixRgb(uint16_t a, uint16_t b, int amount) {
-  uint16_t rgb = 0;
-  for (byte shift = 0; shift < 12; shift += 4) {
-    int from = (a >> shift) & 15;
-    int to = (b >> shift) & 15;
-    rgb |= (from * (255 - amount) + to * amount + 127) / 255 << shift;
-  }
-  return rgb;
-}
-
 // strength: 0 to 255 as it's seen, which is squared since half a level still looks almost as bright
 void setLedStrength(byte col, byte row, byte color, byte strength, CellDisplay disp, byte layer) {
   if (color == COLOR_OFF || color > COLOR_PALETTE_LAST) {
