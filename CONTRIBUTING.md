@@ -248,7 +248,9 @@ table in midi.md against the firmware) and
 Virtual LinnStrument on macOS. `tools/ci-linux.sh` runs the test, build and
 tool jobs in an x86_64 Ubuntu container with Docker, so that you can check a
 change on Linux before pushing it. `tools/build-name.sh` prints the name
-those builds carry, such as `241.078-1a2b3c4`.
+those builds carry, such as `241.078-1a2b3c4`. `tools/render_animations.py`
+makes videos of the sleep animations and of those around a touch, from the
+firmware's own code (it needs ffmpeg and Python's Pillow).
 
 
 `go run ./tools/linnstrument serve` serves the browser pages in

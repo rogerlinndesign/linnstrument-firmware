@@ -392,7 +392,9 @@ TEST(ufm_leds_are_set_with_cc_20_21_22) {
   CHECK_EQ(getLedColor(5, 3, LED_LAYER_CUSTOM2), COLOR_OFF);
   linn::midiIn({0xB0, 22, COLOR_PINK});
   CHECK_EQ(getLedColor(5, 3, LED_LAYER_CUSTOM2), COLOR_PINK);
-  linn::midiIn({0xB0, 22, 12});
+  linn::midiIn({0xB0, 22, COLOR_PALETTE_LAST});
+  CHECK_EQ(getLedColor(5, 3, LED_LAYER_CUSTOM2), COLOR_PALETTE_LAST);
+  linn::midiIn({0xB0, 22, COLOR_PALETTE_LAST + 1});
   CHECK_EQ(getLedColor(5, 3, LED_LAYER_CUSTOM2), COLOR_OFF);
 }
 
@@ -557,7 +559,53 @@ TEST(ufm_cc_25_colors_the_cursor_cell_and_moves_right_then_up_from_column_0) {
   CHECK_EQ(getLedColor(2, 4, LED_LAYER_CUSTOM2), 5);
 }
 
-TEST(ufm_cc_25_stops_above_the_top_row_and_switches_off_with_0_or_12_and_up) {
+TEST(ufm_nrpn_288_colors_the_cursor_cell_in_any_color) {
+  enterUserFirmwareMode();
+  linn::midiIn({0xB0, 20, 5, 0xB0, 21, 3});
+  linn::midiInNrpn(288, 7 * 256 + 10 * 16 + 3, 0);
+  CHECK_EQ(getLedRgb(5, 3, LED_LAYER_COMBINED), 0x7a3);
+  linn::midiInNrpn(288, 4095, 0);
+  CHECK_EQ(getLedRgb(5, 3, LED_LAYER_COMBINED), 0xfff);
+  linn::midiInNrpn(288, 4096, 0);
+  CHECK_EQ(getLedRgb(5, 3, LED_LAYER_COMBINED), 0xfff);
+  // black is a color as well, so it covers the yellow of Global Settings
+  linn::midiIn({0xB0, 20, 0, 0xB0, 21, 0});
+  linn::midiInNrpn(288, 0, 0);
+  CHECK_EQ(getLedRgb(0, 0, LED_LAYER_COMBINED), 0);
+  CHECK_EQ(getLedDisplay(0, 0, LED_LAYER_COMBINED), cellOn);
+  linn::midiIn({0xB0, 22, 0});
+  CHECK_EQ(getLedColor(0, 0, LED_LAYER_COMBINED), COLOR_YELLOW);
+}
+
+TEST(ufm_nrpn_289_moves_on_and_repeats_with_the_data_alone) {
+  enterUserFirmwareMode();
+  linn::midiIn({0xB0, 20, 24, 0xB0, 21, 3});
+  linn::midiIn({0xB0, 99, 2, 0xB0, 98, 33, 0xB0, 6, 1, 0xB0, 38, 2, 0xB0, 6, 3, 0xB0, 38, 4, 0xB0, 6, 5, 0xB0, 38, 6});
+  CHECK_EQ(getLedRgb(24, 3, LED_LAYER_CUSTOM2), 128 + 2);
+  CHECK_EQ(getLedRgb(25, 3, LED_LAYER_CUSTOM2), 3 * 128 + 4);
+  CHECK_EQ(getLedRgb(0, 4, LED_LAYER_CUSTOM2), 5 * 128 + 6);
+  // with Global Settings open only the light is skipped
+  setDisplayMode(displayGlobal);
+  linn::midiIn({0xB0, 6, 7, 0xB0, 38, 8});
+  setDisplayMode(displayNormal);
+  linn::midiIn({0xB0, 6, 9, 0xB0, 38, 10});
+  CHECK_EQ(getLedDisplay(1, 4, LED_LAYER_CUSTOM2), cellOff);
+  CHECK_EQ(getLedRgb(2, 4, LED_LAYER_CUSTOM2), 9 * 128 + 10);
+  // a value above 4095 is ignored, so the cursor stays
+  linn::midiInNrpn(289, 4096, 0);
+  linn::midiInNrpn(289, 0x123, 0);
+  CHECK_EQ(getLedRgb(3, 4, LED_LAYER_CUSTOM2), 0x123);
+  CHECK_EQ(getLedDisplay(4, 4, LED_LAYER_CUSTOM2), cellOff);
+  // past the end of the top row nothing is lit any more
+  linn::midiIn({0xB0, 22, 0, 0xB0, 20, 25, 0xB0, 21, 7});
+  int lit = litOnLayer(LED_LAYER_CUSTOM2);
+  linn::midiInNrpn(289, 0x456, 0);
+  linn::midiInNrpn(289, 0x789, 0);
+  CHECK_EQ(getLedRgb(25, 7, LED_LAYER_CUSTOM2), 0x456);
+  CHECK_EQ(litOnLayer(LED_LAYER_CUSTOM2), lit + 1);
+}
+
+TEST(ufm_cc_25_stops_above_the_top_row_and_switches_off_with_0_or_18_and_up) {
   enterUserFirmwareMode();
   linn::midiIn({0xB0, 20, 24, 0xB0, 21, 7});
   linn::midiIn({0xB0, 25, 11, 0xB0, 25, 6, 0xB0, 25, 7});
@@ -565,7 +613,7 @@ TEST(ufm_cc_25_stops_above_the_top_row_and_switches_off_with_0_or_12_and_up) {
   CHECK_EQ(getLedColor(25, 7, LED_LAYER_CUSTOM2), 6);
   CHECK_EQ(litOnLayer(LED_LAYER_CUSTOM2), 2);
   linn::midiIn({0xB0, 20, 24, 0xB0, 21, 7});
-  linn::midiIn({0xB0, 25, 0, 0xB0, 25, 12});
+  linn::midiIn({0xB0, 25, 0, 0xB0, 25, 18});
   CHECK_EQ(litOnLayer(LED_LAYER_CUSTOM2), 0);
 }
 

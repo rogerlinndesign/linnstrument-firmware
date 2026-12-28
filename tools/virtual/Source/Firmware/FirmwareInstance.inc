@@ -501,12 +501,36 @@ public:
   }
 
   firmware::Led led(int col, int row) override {
-    firmware::Led result = { 0, 0 };
+    firmware::Led result = { 0, 0, 0, false, 0, 15 };
     if (col < 0 || col >= NUMCOLS || row < 0 || row >= NUMROWS) return result;
-    byte data = ledVisible(LED_LAYER_COMBINED, col, row);
-    result.color = (data & B11111000) >> 3;
-    result.display = data & B00000111;
+    result.color = getLedColor(col, row, LED_LAYER_COMBINED);
+    result.display = getLedDisplay(col, row, LED_LAYER_COMBINED);
+    result.rgb = getLedRgb(col, row, LED_LAYER_COMBINED);
+    result.mixed = result.rgb != paletteColorToRgb[result.color];
+    if (result.mixed) findShade(result);
     return result;
+  }
+
+  static int highestLevel(uint16_t rgb) { return max(rgb >> 8, max((rgb >> 4) & 15, rgb & 15)); }
+
+  // each channel can be a level off, since dimming rounds it and the highest one too
+  static void findShade(firmware::Led& led) {
+    int level = highestLevel(led.rgb), nearest = 1000;
+    for (int color = 1; color <= COLOR_PALETTE_LAST; ++color) {
+      uint16_t full = paletteColorToRgb[color];
+      int most = highestLevel(full), off = 0;
+      if (level >= most) continue;
+      for (int shift = 0; shift < 12; shift += 4) {
+        int has = (led.rgb >> shift) & 15, wants = (full >> shift) & 15;
+        int error = abs(has * most - wants * level);
+        off += error > most || (wants == 0 && has != 0) ? 1000 : error;
+      }
+      if (off < nearest) {
+        nearest = off;
+        led.shadeOf = color;
+        led.most = most;
+      }
+    }
   }
 
   // the LED driver keeps these rhythms in statics of its own, so they are mirrored here
@@ -749,7 +773,7 @@ public:
     return read;
   }
   void setSequencerColour(int split, int which, int colour) override {
-    if (!validSplit(split) || !inRange(colour, COLOR_RED, COLOR_PINK) || colour == COLOR_BLACK) return;
+    if (!validSplit(split) || !inRange(colour, COLOR_RED, COLOR_PALETTE_LAST) || colour == COLOR_BLACK) return;
     byte* colours[] = { &Split[split].colorSequencerEmpty, &Split[split].colorSequencerEvent, &Split[split].colorSequencerDisabled };
     if (which < 0 || which > 2) return;
     *colours[which] = colour;

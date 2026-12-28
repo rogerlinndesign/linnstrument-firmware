@@ -22,7 +22,7 @@ ufm_cell_press_is_note_on_with_column_and_row	ls_handleTouches.ino	  midiSendNot
 ufm_x_data_is_14_bit_lsb_then_msb	ls_handleTouches.ino	          positionX = positionX + 85;	          positionX = positionX + 285;
 ufm_y_data_is_cc_64_plus_column	ls_handleTouches.ino	          midiSendControlChange(sensorCol+64, valueY, sensorCell->channel);	          midiSendControlChange(sensorCol+65, valueY, sensorCell->channel);
 ufm_decimation_is_set_in_milliseconds	ls_midi.ino	              unsigned long rate = midiData2 * 1000;	              unsigned long rate = midiData2 * 100;
-ufm_leds_are_set_with_cc_20_21_22	ls_midiLights.ino	  if (color <= COLOR_PINK && color != COLOR_OFF) {	  if (color < COLOR_PINK && color != COLOR_OFF) {
+ufm_leds_are_set_with_cc_20_21_22	ls_midi.ino	setLed(midiCellColCC, midiCellRowCC, midiData2, cellOn, midiLightsLayer());	setLed(midiCellColCC, midiCellRowCC, midiData2, cellOff, midiLightsLayer());
 ufm_slide_transition_sends_cc_119_then_note_on_then_note_off	ls_handleTouches.ino	      midiSendControlChange(119, siblingCol, sensorCell->channel, true);	      midiSendControlChange(118, siblingCol, sensorCell->channel, true);
 ufm_foot_switches_keep_their_assignment	ls_switches.ino	  bool state_left = digitalRead(FOOT_SW_LEFT);	  if (userFirmwareActive) return;\n  bool state_left = digitalRead(FOOT_SW_LEFT);
 ufm_control_column_is_note_0_except_the_global_settings_row	ls_handleTouches.ino	    if (!userFirmwareActive || sensorRow == GLOBAL_SETTINGS_ROW) {	    if (!userFirmwareActive || sensorRow == GLOBAL_SETTINGS_ROW || sensorRow == 3) {
@@ -128,7 +128,7 @@ upgrade_refuses_a_size_that_does_not_match_the_version	ls_extstorage.ino	  else 
 ufm_query_272_to_274_report_the_model_the_version_and_the_build	ls_midi.ino	      value = LINNMODEL;	      value = NUMCOLS;
 ufm_query_272_to_274_are_read_only	ls_midi.ino	    case 299:\n      sendNrpnParameter(value, channel);	    case 272:\n      LINNMODEL = value;\n      break;\n    case 299:\n      sendNrpnParameter(value, channel);
 ufm_cc_25_colors_the_cursor_cell_and_moves_right_then_up_from_column_0	ls_midiLights.ino	    midiCellColCC = 0;\n    midiCellRowCC += 1;	    midiCellColCC = 0;
-ufm_cc_25_stops_above_the_top_row_and_switches_off_with_0_or_12_and_up	ls_midiLights.ino	  if (color <= COLOR_PINK && color != COLOR_OFF) {	  if (color != COLOR_OFF) {
+ufm_cc_25_stops_above_the_top_row_and_switches_off_with_0_or_18_and_up	ls_leds.ino	void setLed(byte col, byte row, byte color, CellDisplay disp, byte layer) {\n  if (color == COLOR_OFF || color > COLOR_PALETTE_LAST) {	void setLed(byte col, byte row, byte color, CellDisplay disp, byte layer) {\n  if (color > COLOR_PALETTE_LAST) color = COLOR_RED;\n  if (color == COLOR_OFF) {
 ufm_cc_25_fills_a_128_in_136_messages	ls_midiLights.ino	  if (midiCellColCC >= NUMCOLS) {	  if (midiCellColCC >= MAXCOLS) {
 ufm_lights_outside_the_mode_use_the_normal_custom_layer	ls_midiLights.ino	  return userFirmwareActive ? LED_LAYER_CUSTOM2 : LED_LAYER_CUSTOM1;	  return LED_LAYER_CUSTOM2;
 ufm_scroll_keeps_moving_but_draws_nothing_while_global_settings_is_open	ls_midiLights.ino	  if (!midiLightsAllowed()) return;\n  drawMidiText(midiScrollCol	  drawMidiText(midiScrollCol
@@ -260,3 +260,111 @@ midi_note_ons_keep_a_gap_unless_lifted	ls_midi.ino	        additionalInterval = 
 midi_note_offs_keep_a_gap_on_both_sides_unless_lifted	ls_midi.ino	nextByte == MIDINoteOff || lastType == MIDINoteOff))	lastType == MIDINoteOff))
 midi_note_offs_keep_a_gap_on_both_sides_unless_lifted	ls_midi.ino	nextByte == MIDINoteOff || lastType == MIDINoteOff))	nextByte == MIDINoteOff))
 the_write_buffer_drains_however_often_its_room_is_asked	tests/support/arduino_mock.cpp	lastOutDrain += drained * 10;	lastOutDrain = now;
+led_tape_plays_every_phase_after_a_dark_gap	tta_led_tape.h	if (slot < TTA_LED_GAP)	if (slot < 1u)
+led_colors_read_back_as_they_were_set	ls_leds.ino	  return packPersistentLedCell(ledVisible(layer, col, row)) >> LED_CELL_COLOR_SHIFT;	  return (ledVisible(layer, col, row) & LED_CELL_COLOR_MASK) >> LED_CELL_COLOR_SHIFT;
+led_colors_after_the_last_one_are_off	ls_leds.ino	if (color == COLOR_OFF || color > COLOR_PALETTE_LAST) {\n    setLedRgb(	if (color > COLOR_PALETTE_LAST) return;\n  if (color == COLOR_OFF) {\n    setLedRgb(
+led_display_cleared_at_once_forgets_the_old_lights	ls_leds.ino	  memset(tta_led, 0, sizeof(tta_led));\n	
+led_low_power_follows_its_setting	ls_leds.ino	  tta_led_set_low_power(Device.operatingLowPower);\n	
+sensor_scan_requests_every_untouched_cell_once	ls_sensor.ino	      rawZ = spiAnalogReadSelected();	      rawZ = spiAnalogRead();
+sensor_scan_requests_every_untouched_cell_once	ls_sensor.ino	if (!g_ttaSelectedAhead || switchCode != g_ttaAxis || pad != g_ttaPad) {	if (true) {
+sensor_reads_belong_to_their_cell	ls_sensor.ino	if (!g_ttaSelectedAhead || switchCode != g_ttaAxis || pad != g_ttaPad) {	if (!g_ttaSelectedAhead || switchCode != g_ttaAxis) {
+led_tape_plays_every_phase_after_a_dark_gap	tta_led_tape.h	(n & (n - 1u)) != 0u	(n & (n - 1u)) == 0u
+led_tape_plays_every_phase_after_a_dark_gap	tta_led_tape.h	n >= 4u ? 2u	n >= 5u ? 2u
+led_colors_are_lit_at_full_strength	ls_leds.ino	  0xf0f, 0x000, 0x8ff, 0xf80,	  0xf0f, 0x000, 0x8ff, 0xb80,
+led_colors_are_lit_at_full_strength	ls_leds.ino	  0xfb0, 0x0f8,	  0xfb0, 0x0f0,
+led_any_color_reaches_the_engine_and_is_stored_as_the_nearest	ls_leds.ino	#define LED_CELL_COLOR_MASK   0x7ff8u	#define LED_CELL_COLOR_MASK   0x3ff8u
+led_any_color_reaches_the_engine_and_is_stored_as_the_nearest	ls_leds.ino	if (distance < nearestDistance) {	if (nearest == COLOR_OFF) {
+ufm_nrpn_288_colors_the_cursor_cell_in_any_color	ls_midiLights.ino	!inRange(value, 0, 0xfff)	false
+ufm_nrpn_289_moves_on_and_repeats_with_the_data_alone	ls_midi.ino	midiPaintRgb(value, parameter == 289);	midiPaintRgb(value, false);
+ufm_nrpn_289_moves_on_and_repeats_with_the_data_alone	ls_midiLights.ino	if (midiCellRowCC >= NUMROWS || !inRange(value, 0, 0xfff)) return;	if (midiCellRowCC >= NUMROWS) return;\n  if (!inRange(value, 0, 0xfff)) { if (advance) midiAdvanceCursor(); return; }
+animation_plays_in_fine_colors_until_it_is_stopped	ls_animations.ino	  Device.sleepAnimationActive = false;\n	
+animation_hues_go_round_from_red	ls_animations.ino	((hue % 1536) + 1536) % 1536	hue % 1536
+animation_texts_fit	ls_promo.ino	    columns[width++] = 0;\n	
+animation_plays_in_fine_colors_until_it_is_stopped	ls_animations.ino	showCloudsPicture(millis() >> 4);	showCloudsPicture(0);
+animation_plays_in_fine_colors_until_it_is_stopped	ls_promo.ino	for (byte i = 0; i < 40 && !stopAnimation; ++i) delay	for (byte i = 0; i < 40; ++i) delay
+animation_plays_in_fine_colors_until_it_is_stopped	ls_animations.ino	  // a touch that ended a scrolling text leaves it set\n  stopAnimation = false;\n	
+animation_store_shows_what_its_fingers_do	ls_promo.ino	  for (byte row = 0; row < NUMROWS; ++row) clearLed(0, row);\n	
+animation_store_shows_what_its_fingers_do	ls_promo.ino	glow >= 64 ? hueToRgb(0, 255, glow)	glow >= 64 ? hueToRgb(0, 255, 255 - glow)
+animation_store_plays_to_its_end_and_starts_over	ls_promo.ino	      if (position >= last) direction = -1;\n	
+animation_store_fingers_stay_red	ls_promo.ino	glow >= 64 ? hueToRgb(0, 255, glow)	glow >= 64 ? mixRgb(stage.background[col][row], 0xf00, glow)
+animation_store_fingers_stay_red	ls_promo.ino	stage.glow[col + shape[i][0]][row + shape[i][1]] = 255;	touchPromoStage(stage, (col + shape[i][0]) * 256 + 128, (row + shape[i][1]) * 256);
+animation_christmas_flakes_fall_apart_from_each_other	ls_playbook.ino	 < 2 && flakes[i].y	 < 1 && flakes[i].y
+animation_christmas_flakes_fall_apart_from_each_other	ls_playbook.ino	flakes[i].y < 5 * 256	flakes[i].y < 0
+touchanim_every_mode_goes_on_while_held_then_fades_away	ls_touchanim.ino	a.phase >= cycle && held	a.phase >= cycle && false
+touchanim_steps_leave_a_fading_trail_and_get_dimmer_further_out	ls_touchanim.ino	int left = TOUCH_ANIMATION_STEP - a.phase % TOUCH_ANIMATION_STEP;	int left = TOUCH_ANIMATION_STEP;
+touchanim_steps_leave_a_fading_trail_and_get_dimmer_further_out	ls_touchanim.ino	a.strength - a.strength * ring / (steps * 2)	(int)a.strength
+touchanim_shapes_stay_whole_over_note_lights	ls_touchanim.ino	rgb, strength != 0 ? cellOn	rgb, strength > 100 || (strength && !getLedRgb(col, row, LED_LAYER_MAIN)) ? cellOn
+touchanim_only_two_expanding_ones_go_on_the_bottom_row_included	ls_touchanim.ino	a.dropped || !isExpandingTouchAnimation(a.mode)) continue;	a.dropped || a.row == 0 || !isExpandingTouchAnimation(a.mode)) continue;
+touchanim_is_brighter_for_a_harder_touch	ls_touchanim.ino	start->strength = 144 + cell(col, row).velocity * 7 / 8;	start->strength = 255;
+touchanim_another_choice_over_midi_leaves_nothing_behind	ls_midi.ino	case 61:\n      if (inRange(value, 0, 18))	case 61:\n      if (inRange(value, 0, 17))
+touchanim_more_touches_than_there_is_room_for	ls_touchanim.ino	(rank == startRank && (short)(a.order - start->order) < 0)	(rank == startRank && (short)(a.order - start->order) > 0)
+touchanim_leaves_the_lights_of_others_alone	linnstrument-firmware.ino	#define LED_LAYER_TOUCHANIM 4\n#define LED_LAYER_PLAYED    5	#define LED_LAYER_TOUCHANIM 5\n#define LED_LAYER_PLAYED    4
+touchanim_chosen_during_a_note_of_the_cell_choice_clears_its_light	ls_handleTouches.ino	if (Split[sensorSplit].playedTouchMode != playedSame) {	if (Split[sensorSplit].playedTouchMode > playedSame);\n      else if (Split[sensorSplit].playedTouchMode == playedCell) {
+touchanim_without_a_played_color_ends_and_black_hides_note_lights	ls_touchanim.ino	 || picture.current == COLOR_OFF) {	) {
+touchanim_without_a_played_color_ends_and_black_hides_note_lights	ls_touchanim.ino	rgb, strength != 0 ? cellOn	rgb, rgb != 0 ? cellOn
+touchanim_shapes_of_the_steps	ls_touchanim.ino	plotTouchAnimationMirrored(picture, a, i, ring - i, strength);	plotTouchAnimationMirrored(picture, a, i, ring, strength);
+touchanim_goes_faster_with_more_pressure	ls_touchanim.ino	a.speed += calcTouchAnimationSpeed(a.mode, scale1016to127(c->pressureZ, true))/3;	a.speed += a.speed/2;
+animation_store_fingers_stay_red	ls_promo.ino	if (away <= 2) stage	if (away <= 1) stage
+touchanim_circles_are_clean_rings_at_every_size	ls_touchanim.ino	{512, 572, 724, 923, 1145, 1379}	{512, 572, 1024, 923, 1145, 1379}
+touchanim_lines_stay_one_cell_thin	ls_touchanim.ino	return mode == playedCrosses ||	return mode == playedCrosses || mode == playedDiamonds ||
+animation_store_colors_flow_faster_than_clouds_for_three_seconds	ls_promo.ino	< 3000) showCloudsPicture	< 300) showCloudsPicture
+animation_store_colors_flow_faster_than_clouds_for_three_seconds	ls_promo.ino	showCloudsPicture(millis() >> 2);	showCloudsPicture(millis() >> 4);
+touchanim_starts_with_a_touch_and_follows_a_slide_without_leftovers	ls_handleTouches.ino	      startTouchAnimation(sensorCol, sensorRow, calcTouch	      if (false) startTouchAnimation(sensorCol, sensorRow, calcTouch
+touchanim_starts_with_a_touch_and_follows_a_slide_without_leftovers	ls_handleTouches.ino	Split[sensorSplit].colorPlayed && Split[sensorSplit].playedTouchMode != playedSame	Split[sensorSplit].colorPlayed && Split[sensorSplit].playedTouchMode == playedCell
+touchanim_no_picture_while_the_display_is_painted	ls_touchanim.ino	!touchAnimationsActive || bufferedLeds == 1	!touchAnimationsActive
+touchanim_no_picture_while_the_display_is_painted	ls_touchanim.ino	  initializeLedsLayer(LED_LAYER_TOUCHANIM);\n	
+touchanim_no_picture_while_the_display_is_painted	ls_touchanim.ino	  memset(touchAnimations, 0, sizeof(touchAnimations));\n	
+touchanim_lines_dim_away_from_the_touch_and_beams_reach_the_edge	ls_touchanim.ino	max(16 - abs(c - a.col), 4)	16
+touchanim_lines_dim_away_from_the_touch_and_beams_reach_the_edge	ls_touchanim.ino	max(8 - abs(r - a.row), 2)	8
+touchanim_lines_dim_away_from_the_touch_and_beams_reach_the_edge	ls_touchanim.ino	isBeamTouchAnimation(a.mode) ? steps - 1 : ring	ring
+touchanim_released_ones_make_place_first_and_fade	ls_touchanim.ino	byte held = isTouchAnimationHeld(a) ? 1 : 0;	byte held = 0;
+touchanim_released_ones_make_place_first_and_fade	ls_touchanim.ino	if (isExpandingTouchAnimation(mode) && expanding >= 2)	if (expanding >= 2)
+touchanim_released_ones_make_place_first_and_fade	ls_touchanim.ino	a.strength = a.strength * 2 / 3;	a.strength = a.strength;
+touchanim_released_ones_make_place_first_and_fade	ls_touchanim.ino	  start->dropped = false;\n	
+touchanim_each_split_in_its_color_and_the_strongest_on_top	ls_touchanim.ino	picture.current = Split[getSplitOf(a.col)].colorPlayed;	picture.current = Split[LEFT].colorPlayed;
+touchanim_each_split_in_its_color_and_the_strongest_on_top	ls_touchanim.ino	if (strength > picture.strength[col][row]) {	if (true) {
+touchanim_sparkles_are_seen_in_a_corner	ls_touchanim.ino	constrain(a.row - ring + (number >> 3) % side, 0, NUMROWS - 1)	a.row - ring + (number >> 3) % side
+animation_store_pressure_is_brightest_in_the_middle	ls_promo.ino	255) * (4 - away) / 4;	255);
+animation_store_pressure_is_brightest_in_the_middle	ls_promo.ino	sideways ? 4 : 2	2
+animation_pictures_let_midi_through	ls_animations.ino	    performContinuousTasks();\n	
+animation_pictures_let_midi_through	ls_promo.ino	    }\n    performContinuousTasks();\n	    }\n
+animation_pictures_let_midi_through	ls_promo.ino	      }\n      performContinuousTasks();\n	      }\n
+animation_pictures_let_midi_through	ls_playbook.ino	    }\n    performContinuousTasks();\n	    }\n
+animation_pictures_let_midi_through	ls_playbook.ino	      }\n      performContinuousTasks();\n	      }\n
+touchanim_sparkles_are_seen_in_a_corner	ls_touchanim.ino	constrain(a.col - ring + number % side, 1, NUMCOLS - 1)	a.col - ring + number % side
+touchanim_sparkles_are_seen_in_a_corner	ls_touchanim.ino	constrain(a.col - ring + (number >> 2) % side, 1, NUMCOLS - 1)	a.col - ring + (number >> 2) % side
+touchanim_sparkles_are_seen_in_a_corner	ls_touchanim.ino	constrain(a.row - ring + (number >> 4) % side, 0, NUMROWS - 1)	a.row - ring + (number >> 4) % side
+animation_christmas_flakes_are_one_light_behind_the_scenery	ls_playbook.ino	NUMROWS - 1 - (flake.y >> 8)	NUMROWS - 1 - ((flake.y + 128) >> 8)
+animation_christmas_scenery_fits_each_model	ls_playbook.ino	" WWWWTWWWWWWWWWWW"	" WWWWTWWWWWWWWWWWW"
+animation_christmas_only_the_balls_in_the_trees_change	ls_playbook.ino	  return 0x000;\n	  return 0x001;\n
+animation_christmas_only_the_balls_in_the_trees_change	ls_playbook.ino	int brightness = 150 +	int brightness = 60 +
+animation_christmas_only_the_balls_in_the_trees_change	ls_playbook.ino	hueToRgb(900, 220,	hueToRgb(0, 220,
+animation_christmas_only_the_balls_in_the_trees_change	ls_playbook.ino	case 'R': return 0x800;	case 'R': return 0x000;
+animation_christmas_only_the_balls_in_the_trees_change	ls_playbook.ino	case 'R': return 0x800;	case 'R': return 0x666;
+animation_christmas_flakes_are_one_light_behind_the_scenery	ls_playbook.ino	if (rgb == 0) rgb = 0x999	rgb = 0x999
+shades_fader_shows_the_values_between_two_cells	ls_displayModes.ino	constrain(fxdReached, 0, FXD_CALX_FULL_UNIT) * 255 / FXD_CALX_FULL_UNIT;	fxdReached >= FXD_CALX_HALF_UNIT ? 255 : 0;
+shades_low_row_fader_is_black_after_its_end	ls_displayModes.ino	setLed(col, row, COLOR_BLACK, cellOn, layer);	clearLed(col, row, layer);
+shades_pressure_bar_shows_the_pressure_between_two_cells	ls_displayModes.ino	int strength = constrain(reached - (c-1) * 255, 0, 255);	int strength = reached - (c-1) * 255 >= 255 ? 255 : 0;
+shades_sequencer_step_is_as_bright_as_its_velocity	ls_sequencer.ino	strength = 64 + event.getVelocity() * 191 / 96;	strength = 255;
+shades_of_no_color_are_off	ls_leds.ino	    setLed(col, row, COLOR_OFF, cellOff, layer);\n  }\n  else {\n    setLedRgb(col, row, mixRgb(	    setLedRgb(col, row, 0, disp, layer);\n  }\n  else {\n    setLedRgb(col, row, mixRgb(
+touchanim_trail_fades_behind_a_slide	ls_handleTouches.ino	        slideTouchAnimation(siblingCol, sensorCol, sensorRow);\n	
+touchanim_trail_fades_behind_a_slide	ls_touchanim.ino	if (a.mode == playedTrail && !held) strength = strength * 5 / 8;	
+touchanim_long_trail_leaves_a_held_note_lit	ls_touchanim.ino	isTouchAnimationHeld(a) ? 2 : 1	1
+touchanim_glow_grows_with_pressure_and_moves_with_a_slide	ls_touchanim.ino	return 320 + value7Bit * 218 / 127;	return 400;
+touchanim_glow_grows_with_pressure_and_moves_with_a_slide	ls_touchanim.ino	  from->col = toCol;\n	
+touchanim_glow_grows_with_pressure_and_moves_with_a_slide	ls_touchanim.ino	a.phase = held ? 0 : a.phase + elapsed;	a.phase = held ? 0 : 400;
+touchanim_ripple_goes_out_once_and_further_for_a_harder_note	ls_touchanim.ino	int reach = 3 + (a.strength - 144) / 37;	int reach = 5;
+touchanim_ripple_goes_out_once_and_further_for_a_harder_note	ls_touchanim.ino	min(a.phase + elapsed * TOUCH_ANIMATION_STEP / a.speed, reach * TOUCH_ANIMATION_STEP)	(a.phase + elapsed * TOUCH_ANIMATION_STEP / a.speed) % (reach * TOUCH_ANIMATION_STEP)
+touchanim_names_fit_the_screen	ls_displayModes.ino	: "GLO"	: "GLOW"
+touchanim_trail_fades_behind_a_slide	ls_touchanim.ino	->strength = strength;	->strength = 144;
+touchanim_glow_grows_with_pressure_and_moves_with_a_slide	ls_touchanim.ino	int seen = fade * closeness	int seen = strength * closeness
+touchanim_glow_grows_with_pressure_and_moves_with_a_slide	ls_touchanim.ino	  showTouchAnimationCell(toCol, row, Split[getSplitOf(toCol)].colorPlayed, from->strength);\n	
+sleep_waits_for_a_repaint_to_end	ls_rtos.ino	if (bufferedLeds == 1) return;	if (false) return;
+touchanim_light_covers_a_note_more_the_stronger_it_is	ls_touchanim.ino	note != 0 ? 255 - (255 - light) * (255 - light) / 255 : light	light / 2
+touchanim_light_of_several_adds_up_but_not_over_a_finger	ls_touchanim.ino	min(picture.strength[col][row] + strength, 255)	max(picture.strength[col][row], strength)
+touchanim_light_of_several_adds_up_but_not_over_a_finger	ls_touchanim.ino	if (up != 0) plotTouchAnimation(	plotTouchAnimation(
+touchanim_light_of_several_adds_up_but_not_over_a_finger	ls_touchanim.ino	      picture.strength[a.col][a.row] = a.strength;	      continue;
+touchanim_only_those_that_follow_the_finger_are_white	ls_touchanim.ino	    picture.current = TOUCH_ANIMATION_LIGHT;\n	
+touchanim_each_split_in_its_color_and_the_strongest_on_top	ls_touchanim.ino	if (picture.current == TOUCH_ANIMATION_LIGHT && picture	if (picture
+touchanim_light_of_several_adds_up_but_not_over_a_finger	ls_touchanim.ino	  if (right != 0) plotTouchAnimation(	  plotTouchAnimation(
+touchanim_light_covers_a_note_more_the_stronger_it_is	ls_touchanim.ino	255 - (255 - light) * (255 - light) / 255	light

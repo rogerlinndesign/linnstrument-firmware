@@ -66,8 +66,7 @@ const char* OSVersionBuild = ".078";
 // Touch surface constants
 byte LINNMODEL = 200;
 
-#define MAXCOLS 26
-#define MAXROWS 8
+// MAXCOLS and MAXROWS are defined in tta_adc_fast_vet.h so the sketch and the DMA engine can't drift apart
 
 byte NUMCOLS = 26;                   // number of touch sensor columns currently used for device
 byte NUMROWS = 8;                    // number of touch sensor rows
@@ -98,6 +97,15 @@ byte NUMROWS = 8;                    // number of touch sensor rows
 #define COLOR_ORANGE   9
 #define COLOR_LIME     10
 #define COLOR_PINK     11
+#define COLOR_AMBER    12
+#define COLOR_TEAL     13
+#define COLOR_SKY_BLUE 14
+#define COLOR_VIOLET   15
+#define COLOR_ROSE     16
+#define COLOR_MINT     17
+#define COLOR_PALETTE_LAST COLOR_MINT
+
+#include "tta_adc_fast_vet.h"
 
 // Special row offset values, for legacy reasons
 #define ROWOFFSET_NOOVERLAP        0x00
@@ -179,10 +187,11 @@ const boolean midiNoteGapsLifted = false;
 #define LED_LAYER_CUSTOM1   1
 #define LED_LAYER_CUSTOM2   2
 #define LED_LAYER_LOWROW    3
-#define LED_LAYER_PLAYED    4
-#define LED_LAYER_SEQUENCER 5
-#define LED_LAYER_COMBINED  6
-#define MAX_LED_LAYERS      6
+#define LED_LAYER_TOUCHANIM 4
+#define LED_LAYER_PLAYED    5
+#define LED_LAYER_SEQUENCER 6
+#define LED_LAYER_COMBINED  7
+#define MAX_LED_LAYERS      7
 
 // The values here MUST be the same as the row numbers of the cells in GlobalSettings
 #define LIGHTS_MAIN    0
@@ -560,7 +569,32 @@ enum PlayedTouchMode {
   playedDown,
   playedLeft,
   playedRight,
-  playedOrbits
+  playedOrbits,
+  playedTrail,
+  playedGlow,
+  playedRipple
+};
+
+#define MAX_TOUCH_ANIMATIONS 16
+
+// an animation around a touch, a strength of 0 is a free one
+struct TouchAnimation {
+  byte col;
+  byte row;
+  byte mode;                              // see PlayedTouchMode values
+  byte strength;                          // from the velocity
+  short speed;                            // milliseconds for each step, or how far a glow reaches in 256ths of a cell
+  unsigned short order;                   // which one started first
+  int phase;                              // in 256ths of a step, or milliseconds since a trail or glow was let go
+  boolean looped;
+  boolean dropped;                        // fades out to make place for another one
+};
+
+// the strongest animation of each cell and its color, or the light that several add up to
+struct TouchAnimationPicture {
+  byte strength[MAXCOLS][MAXROWS];
+  byte color[MAXCOLS][MAXROWS];
+  byte current;
 };
 
 enum LowRowMode {
@@ -696,7 +730,21 @@ struct SplitSettings {
 enum SleepAnimationType {
   animationNone,
   animationStore,
-  animationChristmas
+  animationChristmas,
+  animationClouds
+};
+
+// a snowflake of the Christmas animation, y in 256ths of a cell down from the top
+struct ChristmasFlake {
+  byte col;
+  byte speed;
+  short y;
+};
+
+// the lights of the normal display, and what the fingers that are shown leave on top of them
+struct PromoStage {
+  uint16_t background[MAXCOLS][MAXROWS];
+  byte glow[MAXCOLS][MAXROWS];
 };
 
 enum SplitHandednessType {
@@ -1131,6 +1179,7 @@ inline void selectSensorCell(byte col, byte row, byte switchCode);
 
 void setLed(byte col, byte row, byte color, CellDisplay disp);
 void setLed(byte col, byte row, byte color, CellDisplay disp, byte layer);
+void setLedRgb(byte col, byte row, uint16_t rgb, CellDisplay disp, byte layer);
 void initializeNoteLights(GlobalSettings& g);
 
 boolean ensureCellBeforeHoldWait(byte resetColor, CellDisplay resetDisplay);
@@ -1327,6 +1376,7 @@ void setup() {
   /*!!*/      pinMode(36, OUTPUT);
   /*!!*/      digitalWrite(36, HIGH);
   /*!!*/  
+  /*!!*/      startLedAndSensorEngine();
   /*!!*/      clearDisplay();
   /*!!*/  
   /*!!*/      adaptfont_draw_string(1, 0, LINNMODEL == 200 ? "FWUP" : "FWU", COLOR_RED);
@@ -1335,6 +1385,12 @@ void setup() {
   /*!!*/  }
   /*!!*/
   //*************************************************************************************************************************************************
+
+  // Only now, so that the check above reads the switches without the DMA engine and can always reach
+  // firmware upgrade mode. A failed start means no sensing or LED output at all, halt deliberately.
+  if (!startLedAndSensorEngine()) {
+    while (true);
+  }
 
   // initialize input pins for 2 foot switches
   pinMode(FOOT_SW_LEFT, INPUT_PULLUP);

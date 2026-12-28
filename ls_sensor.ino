@@ -176,19 +176,27 @@ inline unsigned short readZ() {                       // returns the raw Z value
     // if there are active touches in the column, always use a settling time
     if (sensorCol == 0) {
       delayUsec(READZ_DELAY_SWITCH);
+      rawZ = spiAnalogRead();
     }
     else if (rowsInColsTouched[sensorCol]) {
       delayUsec(READZ_DELAY_SENSOR);
+      rawZ = spiAnalogRead();
+    }
+    else {
+      rawZ = spiAnalogReadSelected();
     }
 
-    // read raw Z value and invert it from (4095 - 0) to (0-4095)
-    rawZ = 4095 - spiAnalogRead();
+    // invert the raw Z value from (4095 - 0) to (0-4095)
+    rawZ = 4095 - rawZ;
 
     // if there are no active touches in the column, but the raw pressure without settling time exceeds the value threshold,
     // introduce a settling time to read the proper stabilized value
     if (rowsInColsTouched[sensorCol] == 0 && rawZ > READZ_SETTLING_PRESSURE_THRESHOLD) {
         delayUsec(READZ_DELAY_SENSORINITIAL);
         rawZ = 4095 - spiAnalogRead();
+    }
+    else if (sensorCol != 0 && rowsInColsTouched[sensorCol] == 0) {
+      selectNextSensorCell();
     }
   }
 
@@ -203,9 +211,21 @@ inline unsigned short readZ() {                       // returns the raw Z value
   return rawZ;
 }
 
-// spiAnalogRead:
-// returns raw ADC output at current cell
-inline short spiAnalogRead() {
+static byte g_ttaAxis = READ_Z;
+static uint16_t g_ttaPad = 0;
+static uint32_t g_ttaToken = 0;
+static boolean g_ttaSelectedAhead = false;
+
+static inline uint32_t ttaIssueSensorRequest() {
+  switch (g_ttaAxis) {
+    case READ_X: return tta_sensor_request_x(g_ttaPad);
+    case READ_Y: return tta_sensor_request_y(g_ttaPad);
+    default:     return tta_sensor_request_z(g_ttaPad);
+  }
+}
+
+// returns raw ADC output at current cell, over the SPI port itself until the DMA engine has it
+inline short spiAnalogReadDirect() {
   byte msb = SPI.transfer(SPI_ADC, 0, SPI_CONTINUE);         // read byte MSB
   byte lsb = SPI.transfer(SPI_ADC, 0);                       // read byte LSB
 
@@ -216,12 +236,31 @@ inline short spiAnalogRead() {
   return (raw >> 2) & 0xFFF;
 }
 
+// The conversion that the DMA engine did right after selecting the cell, for a read without a
+// settling delay. Another request would wait for the engine's next turn, about 13 us.
+inline short spiAnalogReadSelected() {
+  if (!tta_running()) return spiAnalogReadDirect();
+
+  if (g_ttaToken == 0 || !tta_sensor_wait_token(g_ttaToken)) return 4095;
+  return tta_sensor_latest_raw();
+}
+
+// Request a conversion after selectSensorCell's mux-settling delay.
+inline short spiAnalogRead() {
+  if (!tta_running()) return spiAnalogReadDirect();
+
+  g_ttaToken = ttaIssueSensorRequest();
+  if (g_ttaToken == 0 || !tta_sensor_wait_token(g_ttaToken)) return 4095;
+  return tta_sensor_latest_raw();
+}
+
 
 /****************************************************** ANALOG SWITCHES *********************************************/
 
 /*
  selectSensorCell:
- Sends a 16-bit word over SPI to the touch sensor in order to set the analog switches to:
+ Publishes a request so the DMA engine sends a 16-bit word over SPI to the touch sensor (built by mux_x/mux_y/mux_z in
+ tta_adc_fast_vet.c), in order to set the analog switches to:
  1) select a column and row, and
  2) connect ends of rows and columns to various combination of 3.3 volts, ground and ADC (with or without pullup) in order to read X, Y or Z.
 
@@ -251,6 +290,35 @@ inline short spiAnalogRead() {
 // row: row to be addressed by analog switches
 // switchCode: set analog switches to read X (0), Y (1) or Z (2)
 inline void selectSensorCell(byte col, byte row, byte switchCode) {
+  if (!tta_running()) {
+    selectSensorCellDirect(col, row, switchCode);
+    return;
+  }
+
+  uint16_t pad = (uint16_t)col * MAXROWS + row;
+  if (!g_ttaSelectedAhead || switchCode != g_ttaAxis || pad != g_ttaPad) {
+    g_ttaAxis = switchCode;
+    g_ttaPad = pad;
+    g_ttaToken = ttaIssueSensorRequest();
+  }
+  g_ttaSelectedAhead = false;
+  if (!tta_sensor_wait_acquired_token(g_ttaToken)) g_ttaToken = 0;
+}
+
+// Selects the cell that the surface scan reads next, so that the DMA engine gets to it while the
+// current cell is still being handled.
+inline void selectNextSensorCell() {
+  byte col = SCANNED_CELLS[cellCount][0];
+  if (!tta_running() || col == 0) return;
+
+  g_ttaAxis = READ_Z;
+  g_ttaPad = (uint16_t)col * MAXROWS + SCANNED_CELLS[cellCount][1];
+  g_ttaToken = ttaIssueSensorRequest();
+  g_ttaSelectedAhead = true;
+}
+
+// the same over the SPI port itself, until the DMA engine has it
+inline void selectSensorCellDirect(byte col, byte row, byte switchCode) {
   // first set lower 5 bits of MSB to specified column
   byte msb = col;                                 // set MSB of SPI value to column
   if ((col & 16) == 0) msb = col | B00100000;     // if column address 4 is 0, set bit 5 of MSB (inverted state of bit 4) to 1

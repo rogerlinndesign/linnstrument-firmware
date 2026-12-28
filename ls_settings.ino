@@ -1170,7 +1170,7 @@ byte colorCycle(byte color, boolean includeOff) {
   if (color == COLOR_BLACK) {
     color += 1;
   }
-  if (color > 11) {
+  if (color > COLOR_PALETTE_LAST) {
     if (includeOff) {
       color = 0;
     }
@@ -1996,7 +1996,7 @@ void handleLoudnessSourceRelease() {
 }
 
 void handlePlayedTouchModeNewTouch() {
-  handleNumericDataNewTouchCol(Split[Global.currentPerSplit].playedTouchMode, playedCell, playedOrbits, false);
+  handleNumericDataNewTouchCol(Split[Global.currentPerSplit].playedTouchMode, playedCell, playedRipple, false);
 }
 
 void handlePlayedTouchModeRelease() {
@@ -2122,7 +2122,7 @@ void handleValueForFixedVelocityRelease() {
 void handleSleepConfigNewTouch() {
   switch (sleepConfigState) {
     case 1:
-      handleNumericDataNewTouchCol(Device.sleepAnimationType, animationNone, animationChristmas, true);
+      handleNumericDataNewTouchCol(Device.sleepAnimationType, animationNone, animationClouds, true);
       break;
     case 0:
       handleNumericDataNewTouchCol(Device.sleepDelay, 0, 30, true);

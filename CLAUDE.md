@@ -173,7 +173,8 @@ stdin) reads text commands instead, the way to drive it from a terminal:
 `press COL ROW [X Y [Z]]`, `move`, `release`, `slide COL ROW TOCOL [Y]` (a
 held touch into the next cell of its row, as a finger slides), `tap`, `foot`,
 `headings [on|off]` (the front panel's printed headings), `leds` (the lights
-as `ROW: c c c ...` lines from the top row down, 0 off, 7 black), `view` (what
+as `ROW: c c c ...` lines from the top row down, 0 off, 7 black,
+`#rgb` for a color outside the palette), `view` (what
 part of the instrument the window shows), `status`, `send BYTES` (MIDI into
 the firmware, in hex), `received [SECONDS]` (the MIDI it sent since the last
 call), `screenshot FILE [SCALE]`, `model`, `sleep SECONDS`, `quit`. Each
@@ -339,7 +340,7 @@ File map:
 * `ls_midi.ino`, `ls_midi.h`: all MIDI in and out, the output queue
   (`midiOutQueue`), the NRPN settings API, clock, program change.
 * `ls_midiLights.ino`: the helpers behind lights and text over MIDI (CC 25
-  to 29) and the read-only model and version NRPNs, for scripts and user
+  to 29, NRPN 288 and 289) and the read-only model and version NRPNs, for scripts and user
   firmware mode; the CC and NRPN dispatch itself is in `ls_midi.ino`.
 * `ls_lowRow.ino`: low row modes (sustain, restrike, strum, arpeggiator, bend,
   CC).
@@ -357,8 +358,10 @@ File map:
   restore settings and projects, switch to MIDI mode.
 * `tools/virtual/`: the Virtual LinnStrument app, see "Virtual LinnStrument"
   above.
-* `ls_leds.ino`, `ls_font.ino`, `ls_touchanim.ino`, `ls_playbook.ino`,
-  `ls_promo.ino`: LED driving, text rendering, animations.
+* `ls_leds.ino`, `ls_font.ino`, `ls_touchanim.ino`: LED driving, text rendering,
+  the animation around a touch.
+* `ls_animations.ino`, `ls_playbook.ino`, `ls_promo.ino`: what the sleep
+  animations share with the clouds, Christmas and Store.
 * `ls_switches.ino`: the two panel switches and two foot switches, and the
   switch assignments.
 * `ls_faders.ino`, `ls_numericDataChange.ino`: CC fader screens and
@@ -420,7 +423,7 @@ What differs, and where:
   (`ls_font.ino`), with shorter labels ("SAM" for "SAME").
 * Sequencer: patterns are 16 steps on a 200 and 8 on a 128, and the per-step
   faders are only shown on a 200 (`ls_sequencer.ino`).
-* Animations and the manufacturing test have separate frames and cell lists.
+* The Christmas scenery and the manufacturing test have a variant for each.
 
 Rules that follow:
 

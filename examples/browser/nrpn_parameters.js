@@ -570,7 +570,7 @@ limitations under the License.
         "name": "Color Main",
         "kind": "enum",
         "min": 1,
-        "max": 11,
+        "max": 17,
         "options": [
           {
             "value": 1,
@@ -615,6 +615,30 @@ limitations under the License.
           {
             "value": 11,
             "label": "Pink"
+          },
+          {
+            "value": 12,
+            "label": "Amber"
+          },
+          {
+            "value": 13,
+            "label": "Teal"
+          },
+          {
+            "value": 14,
+            "label": "Sky Blue"
+          },
+          {
+            "value": 15,
+            "label": "Violet"
+          },
+          {
+            "value": 16,
+            "label": "Rose"
+          },
+          {
+            "value": 17,
+            "label": "Mint"
           }
         ],
         "description": "Split Left Color Main (see color value table below)"
@@ -625,7 +649,7 @@ limitations under the License.
         "name": "Color Accent",
         "kind": "enum",
         "min": 1,
-        "max": 11,
+        "max": 17,
         "options": [
           {
             "value": 1,
@@ -670,6 +694,30 @@ limitations under the License.
           {
             "value": 11,
             "label": "Pink"
+          },
+          {
+            "value": 12,
+            "label": "Amber"
+          },
+          {
+            "value": 13,
+            "label": "Teal"
+          },
+          {
+            "value": 14,
+            "label": "Sky Blue"
+          },
+          {
+            "value": 15,
+            "label": "Violet"
+          },
+          {
+            "value": 16,
+            "label": "Rose"
+          },
+          {
+            "value": 17,
+            "label": "Mint"
           }
         ],
         "description": "Split Left Color Accent (see color value table below)"
@@ -680,7 +728,7 @@ limitations under the License.
         "name": "Color Played",
         "kind": "enum",
         "min": 0,
-        "max": 11,
+        "max": 17,
         "options": [
           {
             "value": 0,
@@ -729,6 +777,30 @@ limitations under the License.
           {
             "value": 11,
             "label": "Pink"
+          },
+          {
+            "value": 12,
+            "label": "Amber"
+          },
+          {
+            "value": 13,
+            "label": "Teal"
+          },
+          {
+            "value": 14,
+            "label": "Sky Blue"
+          },
+          {
+            "value": 15,
+            "label": "Violet"
+          },
+          {
+            "value": 16,
+            "label": "Rose"
+          },
+          {
+            "value": 17,
+            "label": "Mint"
           }
         ],
         "description": "Split Left Color Played (see color value table below)"
@@ -739,7 +811,7 @@ limitations under the License.
         "name": "Color LowRow",
         "kind": "enum",
         "min": 1,
-        "max": 11,
+        "max": 17,
         "options": [
           {
             "value": 1,
@@ -784,6 +856,30 @@ limitations under the License.
           {
             "value": 11,
             "label": "Pink"
+          },
+          {
+            "value": 12,
+            "label": "Amber"
+          },
+          {
+            "value": 13,
+            "label": "Teal"
+          },
+          {
+            "value": 14,
+            "label": "Sky Blue"
+          },
+          {
+            "value": 15,
+            "label": "Violet"
+          },
+          {
+            "value": 16,
+            "label": "Rose"
+          },
+          {
+            "value": 17,
+            "label": "Mint"
           }
         ],
         "description": "Split Left Color LowRow (see color value table below)"
@@ -1319,67 +1415,83 @@ limitations under the License.
         "name": "Touch Animation",
         "kind": "enum",
         "min": 0,
-        "max": 14,
+        "max": 18,
         "options": [
           {
             "value": 0,
-            "label": "Same"
+            "label": "Cell"
           },
           {
             "value": 1,
-            "label": "Crosses"
+            "label": "Same"
           },
           {
             "value": 2,
-            "label": "Circles"
+            "label": "Crosses"
           },
           {
             "value": 3,
-            "label": "Squares"
+            "label": "Circles"
           },
           {
             "value": 4,
-            "label": "Diamonds"
+            "label": "Squares"
           },
           {
             "value": 5,
-            "label": "Stars"
+            "label": "Diamonds"
           },
           {
             "value": 6,
-            "label": "Sparkles"
+            "label": "Stars"
           },
           {
             "value": 7,
-            "label": "Curtains"
+            "label": "Sparkles"
           },
           {
             "value": 8,
-            "label": "Blinds"
+            "label": "Curtains"
           },
           {
             "value": 9,
-            "label": "Targets"
+            "label": "Blinds"
           },
           {
             "value": 10,
-            "label": "Up"
+            "label": "Targets"
           },
           {
             "value": 11,
-            "label": "Down"
+            "label": "Up"
           },
           {
             "value": 12,
-            "label": "Left"
+            "label": "Down"
           },
           {
             "value": 13,
-            "label": "Right"
+            "label": "Left"
           },
           {
             "value": 14,
+            "label": "Right"
+          },
+          {
+            "value": 15,
             "label": "Orbits"
+          },
+          {
+            "value": 16,
+            "label": "Trail"
+          },
+          {
+            "value": 17,
+            "label": "Glow"
+          },
+          {
+            "value": 18,
+            "label": "Ripple"
           }
         ],
         "description": "Split Left Touch Animation, see the touch animation values below"
@@ -1996,7 +2108,7 @@ limitations under the License.
         "name": "Color Main",
         "kind": "enum",
         "min": 1,
-        "max": 11,
+        "max": 17,
         "options": [
           {
             "value": 1,
@@ -2041,6 +2153,30 @@ limitations under the License.
           {
             "value": 11,
             "label": "Pink"
+          },
+          {
+            "value": 12,
+            "label": "Amber"
+          },
+          {
+            "value": 13,
+            "label": "Teal"
+          },
+          {
+            "value": 14,
+            "label": "Sky Blue"
+          },
+          {
+            "value": 15,
+            "label": "Violet"
+          },
+          {
+            "value": 16,
+            "label": "Rose"
+          },
+          {
+            "value": 17,
+            "label": "Mint"
           }
         ],
         "description": "Split Right Color Main (see color value table below)"
@@ -2051,7 +2187,7 @@ limitations under the License.
         "name": "Color Accent",
         "kind": "enum",
         "min": 1,
-        "max": 11,
+        "max": 17,
         "options": [
           {
             "value": 1,
@@ -2096,6 +2232,30 @@ limitations under the License.
           {
             "value": 11,
             "label": "Pink"
+          },
+          {
+            "value": 12,
+            "label": "Amber"
+          },
+          {
+            "value": 13,
+            "label": "Teal"
+          },
+          {
+            "value": 14,
+            "label": "Sky Blue"
+          },
+          {
+            "value": 15,
+            "label": "Violet"
+          },
+          {
+            "value": 16,
+            "label": "Rose"
+          },
+          {
+            "value": 17,
+            "label": "Mint"
           }
         ],
         "description": "Split Right Color Accent (see color value table below)"
@@ -2106,7 +2266,7 @@ limitations under the License.
         "name": "Color Played",
         "kind": "enum",
         "min": 0,
-        "max": 11,
+        "max": 17,
         "options": [
           {
             "value": 0,
@@ -2155,6 +2315,30 @@ limitations under the License.
           {
             "value": 11,
             "label": "Pink"
+          },
+          {
+            "value": 12,
+            "label": "Amber"
+          },
+          {
+            "value": 13,
+            "label": "Teal"
+          },
+          {
+            "value": 14,
+            "label": "Sky Blue"
+          },
+          {
+            "value": 15,
+            "label": "Violet"
+          },
+          {
+            "value": 16,
+            "label": "Rose"
+          },
+          {
+            "value": 17,
+            "label": "Mint"
           }
         ],
         "description": "Split Right Color Played (see color value table below)"
@@ -2165,7 +2349,7 @@ limitations under the License.
         "name": "Color LowRow",
         "kind": "enum",
         "min": 1,
-        "max": 11,
+        "max": 17,
         "options": [
           {
             "value": 1,
@@ -2210,6 +2394,30 @@ limitations under the License.
           {
             "value": 11,
             "label": "Pink"
+          },
+          {
+            "value": 12,
+            "label": "Amber"
+          },
+          {
+            "value": 13,
+            "label": "Teal"
+          },
+          {
+            "value": 14,
+            "label": "Sky Blue"
+          },
+          {
+            "value": 15,
+            "label": "Violet"
+          },
+          {
+            "value": 16,
+            "label": "Rose"
+          },
+          {
+            "value": 17,
+            "label": "Mint"
           }
         ],
         "description": "Split Right Color LowRow (see color value table below)"
@@ -2745,67 +2953,83 @@ limitations under the License.
         "name": "Touch Animation",
         "kind": "enum",
         "min": 0,
-        "max": 14,
+        "max": 18,
         "options": [
           {
             "value": 0,
-            "label": "Same"
+            "label": "Cell"
           },
           {
             "value": 1,
-            "label": "Crosses"
+            "label": "Same"
           },
           {
             "value": 2,
-            "label": "Circles"
+            "label": "Crosses"
           },
           {
             "value": 3,
-            "label": "Squares"
+            "label": "Circles"
           },
           {
             "value": 4,
-            "label": "Diamonds"
+            "label": "Squares"
           },
           {
             "value": 5,
-            "label": "Stars"
+            "label": "Diamonds"
           },
           {
             "value": 6,
-            "label": "Sparkles"
+            "label": "Stars"
           },
           {
             "value": 7,
-            "label": "Curtains"
+            "label": "Sparkles"
           },
           {
             "value": 8,
-            "label": "Blinds"
+            "label": "Curtains"
           },
           {
             "value": 9,
-            "label": "Targets"
+            "label": "Blinds"
           },
           {
             "value": 10,
-            "label": "Up"
+            "label": "Targets"
           },
           {
             "value": 11,
-            "label": "Down"
+            "label": "Up"
           },
           {
             "value": 12,
-            "label": "Left"
+            "label": "Down"
           },
           {
             "value": 13,
-            "label": "Right"
+            "label": "Left"
           },
           {
             "value": 14,
+            "label": "Right"
+          },
+          {
+            "value": 15,
             "label": "Orbits"
+          },
+          {
+            "value": 16,
+            "label": "Trail"
+          },
+          {
+            "value": 17,
+            "label": "Glow"
+          },
+          {
+            "value": 18,
+            "label": "Ripple"
           }
         ],
         "description": "Split Right Touch Animation, see the touch animation values below"
@@ -4698,6 +4922,30 @@ limitations under the License.
         {
           "value": 11,
           "label": "Pink"
+        },
+        {
+          "value": 12,
+          "label": "Amber"
+        },
+        {
+          "value": 13,
+          "label": "Teal"
+        },
+        {
+          "value": 14,
+          "label": "Sky Blue"
+        },
+        {
+          "value": 15,
+          "label": "Violet"
+        },
+        {
+          "value": 16,
+          "label": "Rose"
+        },
+        {
+          "value": 17,
+          "label": "Mint"
         }
       ],
       "switchAssignment": [
@@ -4785,63 +5033,79 @@ limitations under the License.
       "touchAnimation": [
         {
           "value": 0,
-          "label": "Same"
+          "label": "Cell"
         },
         {
           "value": 1,
-          "label": "Crosses"
+          "label": "Same"
         },
         {
           "value": 2,
-          "label": "Circles"
+          "label": "Crosses"
         },
         {
           "value": 3,
-          "label": "Squares"
+          "label": "Circles"
         },
         {
           "value": 4,
-          "label": "Diamonds"
+          "label": "Squares"
         },
         {
           "value": 5,
-          "label": "Stars"
+          "label": "Diamonds"
         },
         {
           "value": 6,
-          "label": "Sparkles"
+          "label": "Stars"
         },
         {
           "value": 7,
-          "label": "Curtains"
+          "label": "Sparkles"
         },
         {
           "value": 8,
-          "label": "Blinds"
+          "label": "Curtains"
         },
         {
           "value": 9,
-          "label": "Targets"
+          "label": "Blinds"
         },
         {
           "value": 10,
-          "label": "Up"
+          "label": "Targets"
         },
         {
           "value": 11,
-          "label": "Down"
+          "label": "Up"
         },
         {
           "value": 12,
-          "label": "Left"
+          "label": "Down"
         },
         {
           "value": 13,
-          "label": "Right"
+          "label": "Left"
         },
         {
           "value": 14,
+          "label": "Right"
+        },
+        {
+          "value": 15,
           "label": "Orbits"
+        },
+        {
+          "value": 16,
+          "label": "Trail"
+        },
+        {
+          "value": 17,
+          "label": "Glow"
+        },
+        {
+          "value": 18,
+          "label": "Ripple"
         }
       ]
     }

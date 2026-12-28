@@ -38,8 +38,12 @@ enum Screen {
 };
 
 struct Led {
-  uint8_t color;
+  uint8_t color;            // the nearest one of the palette
   uint8_t display;
+  uint16_t rgb;             // as it's lit, 0xRGB
+  bool mixed;               // the palette doesn't have it
+  uint8_t shadeOf;          // the palette's color that a mixed one is a dimmer shade of, 0 when none is
+  uint8_t most;             // the highest level of that color, 15 when it's none
 };
 
 // every MIDI byte the firmware sends, from whichever thread runs loop()

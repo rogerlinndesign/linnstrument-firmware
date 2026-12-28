@@ -533,11 +533,14 @@ void paintCCFaderDisplayRow(byte split, byte row, byte color, unsigned short ccF
     int32_t fxdFaderPosition = fxdCalculateFaderPosition(ccFaderValues[split][ccForFader], faderLeft, faderLength);
 
     for (byte col = faderLength + faderLeft; col >= faderLeft; --col ) {
-      if (Device.calRows[col][0].fxdReferenceX - FXD_CALX_HALF_UNIT > fxdFaderPosition) {
+      // the last one is as bright as the part of its cell that the value reaches
+      int32_t fxdReached = fxdFaderPosition - Device.calRows[col][0].fxdReferenceX + FXD_CALX_FULL_UNIT;
+      byte strength = constrain(fxdReached, 0, FXD_CALX_FULL_UNIT) * 255 / FXD_CALX_FULL_UNIT;
+      if (strength == 0) {
         setLed(col, row, COLOR_BLACK, cellOn, layer);
       }
       else {
-        setLed(col, row, color, cellOn, layer);
+        setLedStrength(col, row, color, strength, cellOn, layer);
       }
     }
   }
@@ -1147,6 +1150,15 @@ void paintPlayedTouchModeDisplay(byte side) {
     case playedOrbits:
       adaptfont_draw_string(0, 0, "ORB", Split[side].colorMain, true);
       break;
+    case playedTrail:
+      adaptfont_draw_string(0, 0, "TRAI", Split[side].colorMain, true);
+      break;
+    case playedGlow:
+      adaptfont_draw_string(0, 0, LINNMODEL == 200 ? "GLOW" : "GLO", Split[side].colorMain, true);
+      break;
+    case playedRipple:
+      adaptfont_draw_string(0, 0, "RIPP", Split[side].colorMain, true);
+      break;
   }
   paintShowSplitSelection(side);
 }
@@ -1325,6 +1337,9 @@ void paintSleepConfig() {
           break;
         case animationChristmas:
           adaptfont_draw_string(0, 0, "XMS", globalColor, true);
+          break;
+        case animationClouds:
+          adaptfont_draw_string(0, 0, "CLD", globalColor, true);
           break;
       }
       break;
@@ -2067,14 +2082,11 @@ void showPerNoteMidiChannels(byte side) {
 }
 
 void paintLowRowPressureBar() {
-  int pressureColumn = FXD_TO_INT(FXD_MUL(FXD_DIV(FXD_FROM_INT(sensorCell->pressureZ), FXD_CONST_1016), FXD_FROM_INT(NUMCOLS-2))) + 1;
-    
+  // 255 for each column, and the first one is always lit
+  int reached = (int)sensorCell->pressureZ * (NUMCOLS-2) * 255 / 1016 + 255;
+
   for (byte c = 1; c < NUMCOLS; ++c) {
-    if (c <= pressureColumn) {
-      setLed(c, 0, COLOR_GREEN, cellOn);
-    }
-    else {
-      clearLed(c, 0);
-    }
+    int strength = constrain(reached - (c-1) * 255, 0, 255);
+    setLedStrength(c, 0, COLOR_GREEN, strength, strength ? cellOn : cellOff, LED_LAYER_MAIN);
   }
 }

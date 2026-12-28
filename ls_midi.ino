@@ -487,7 +487,7 @@ void handleMidiInput(unsigned long nowMicros) {
             break;
           case 22:
             if (midiLightsAllowed()) {
-              setMidiLed(midiCellColCC, midiCellRowCC, midiData2, midiLightsLayer());
+              setLed(midiCellColCC, midiCellRowCC, midiData2, cellOn, midiLightsLayer());
               checkRefreshLedColumn(micros());
             }
             break;
@@ -766,25 +766,25 @@ void receivedNrpn(int parameter, int value, int channel) {
       break;
     // Split Color Main
     case 30:
-      if (inRange(value, 1, 11)) {
+      if (inRange(value, 1, COLOR_PALETTE_LAST)) {
         Split[split].colorMain = value;
       }
       break;
     // Split Color Accent
     case 31:
-      if (inRange(value, 1, 11)) {
+      if (inRange(value, 1, COLOR_PALETTE_LAST)) {
         Split[split].colorAccent = value;
       }
       break;
     // Split Color Played
     case 32:
-      if (inRange(value, 0, 11)) {
+      if (inRange(value, 0, COLOR_PALETTE_LAST)) {
         Split[split].colorPlayed = value;
       }
       break;
     // Split Color LowRow
     case 33:
-      if (inRange(value, 1, 11)) {
+      if (inRange(value, 1, COLOR_PALETTE_LAST)) {
         Split[split].colorLowRow = value;
       }
       break;
@@ -1001,7 +1001,7 @@ void receivedNrpn(int parameter, int value, int channel) {
       break;
     // Split Touch Animation
     case 61:
-      if (inRange(value, 0, 14)) {
+      if (inRange(value, 0, 18)) {
         Split[split].playedTouchMode = value;
       }
       break;
@@ -1393,6 +1393,10 @@ void receivedNrpn(int parameter, int value, int channel) {
         }
       }
       break;
+    // Cell Color In Red, Green And Blue, and the same moving on to the next cell
+    case 288: case 289:
+      midiPaintRgb(value, parameter == 289);
+      return;                                                     // nothing to update but the cell, and a stream of these has to be quick
     // Query for the value of a particular parameter
     case 299:
       sendNrpnParameter(value, channel);

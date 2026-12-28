@@ -2618,18 +2618,21 @@ void StepSequencerState::paintCurrentPatternStep(byte stepNum) {
           for (byte seqRow = 0; seqRow < 7; ++seqRow) {
             short seqCol = stepNum - positionOffset;
             if (seqCol >= 0 && seqCol < SEQ_EVENTS_WIDTH && getRowNoteNum(seqRow) == event.getNote()) {
-              // determine the cell's color based on the velocity value
+              // determine the cell's color and brightness based on the velocity value
               byte cellColor = COLOR_OFF;
+              byte strength = 255;
               if (event.getVelocity() > 96) {
                 cellColor = Split[split].colorAccent;
               }
               else {
                 cellColor = Split[split].colorMain;
+                // never so dim that it looks like an empty step
+                strength = 64 + event.getVelocity() * 191 / 96;
               }
 
               byte row = 1 + seqRow;
               event.setRow(row);
-              setLed(1 + seqCol, row, cellColor, seqState[split].getEventCellDisplay(stepNum, e));
+              setLedStrength(1 + seqCol, row, cellColor, strength, seqState[split].getEventCellDisplay(stepNum, e), LED_LAYER_MAIN);
               break;
             }
           }

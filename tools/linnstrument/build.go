@@ -15,7 +15,6 @@
 package main
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
 	"os"
@@ -140,7 +139,7 @@ func firmwareName(repo string) (string, error) {
 		return version + "-unknown", nil
 	}
 	name := version + "-" + strings.TrimSpace(string(commit))
-	changes, _ := exec.Command("git", "-C", repo, "status", "--porcelain", "--untracked-files=no", "--", ":(glob)*.ino", ":(glob)*.h").Output()
+	changes, _ := exec.Command("git", "-C", repo, "status", "--porcelain", "--untracked-files=no", "--", ":(glob)*.ino", ":(glob)*.h", ":(glob)*.c").Output()
 	if len(strings.TrimSpace(string(changes))) > 0 {
 		name += "-modified"
 	}
@@ -168,7 +167,8 @@ func reportRAM(repo string) {
 		fmt.Printf("RAM use not reported: %v\n", err)
 		return
 	}
-	fmt.Printf("Global variables use %d bytes (%d%%) of dynamic memory. Maximum is %d bytes.\n", used, used*100/dueSRAM, dueSRAM)
+	fmt.Printf("Global variables use %d bytes (%d%%) of dynamic memory, leaving %d bytes for the stack. Maximum is %d bytes.\n",
+		used, used*100/dueSRAM, dueSRAM-used, dueSRAM)
 }
 
 func staticRAM(repo string) (int, error) {
@@ -177,23 +177,24 @@ func staticRAM(repo string) (int, error) {
 		return 0, err
 	}
 	sizeTool := filepath.Join(data, "packages", "arduino", "tools", "arm-none-eabi-gcc", "4.8.3-2014q1", "bin", "arm-none-eabi-size"+exeSuffix())
-	out, err := exec.Command(sizeTool, filepath.Join(repo, "build", sketchName+".ino.elf")).Output()
+	out, err := exec.Command(sizeTool, "-A", filepath.Join(repo, "build", sketchName+".ino.elf")).Output()
 	if err != nil {
 		return 0, fmt.Errorf("%s: %w", sizeTool, err)
 	}
-	scanner := bufio.NewScanner(strings.NewReader(string(out)))
-	scanner.Scan()
-	if !scanner.Scan() {
-		return 0, errors.New("unexpected arm-none-eabi-size output")
+	return ramOfSections(string(out))
+}
+
+// ramOfSections adds up the sections in RAM. The Due keeps its initialized data in .relocate, which
+// arm-none-eabi-size without -A counts as code.
+func ramOfSections(sizes string) (int, error) {
+	used := 0
+	for _, section := range []string{".relocate", ".bss"} {
+		match := regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(section) + `\s+(\d+)`).FindStringSubmatch(sizes)
+		if match == nil {
+			return 0, fmt.Errorf("no %s in the arm-none-eabi-size output", section)
+		}
+		bytes, _ := strconv.Atoi(match[1])
+		used += bytes
 	}
-	fields := strings.Fields(scanner.Text())
-	if len(fields) < 3 {
-		return 0, errors.New("unexpected arm-none-eabi-size output")
-	}
-	dataBytes, err1 := strconv.Atoi(fields[1])
-	bssBytes, err2 := strconv.Atoi(fields[2])
-	if err1 != nil || err2 != nil {
-		return 0, errors.New("unexpected arm-none-eabi-size output")
-	}
-	return dataBytes + bssBytes, nil
+	return used, nil
 }

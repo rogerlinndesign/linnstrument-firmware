@@ -70,6 +70,9 @@ See the License for the specific language governing permissions and
 limitations under the License.
 `
 
+// 288 and 289 light a cell and 299 asks for a value
+var notSettings = map[int]bool{288: true, 289: true, 299: true}
+
 func writeNrpnTable(repo, out string) error {
 	text, err := os.ReadFile(filepath.Join(repo, "midi.md"))
 	if err != nil {
@@ -109,7 +112,7 @@ func writeNrpnTable(repo, out string) error {
 			continue
 		}
 		number, _ := strconv.Atoi(m[1])
-		if number == 299 {
+		if notSettings[number] {
 			continue
 		}
 		p, err := parseNrpnRow(number, m[2], m[3], tables)
@@ -287,12 +290,33 @@ func parseOptions(paren string) ([]nrpnOption, bool) {
 type firmwareNrpn struct {
 	min, max int
 	ranged   bool
+	unknown  bool // checked against a constant that has no known value
 }
 
 var (
 	caseLine    = regexp.MustCompile(`case (\d+):`)
-	inRangeCall = regexp.MustCompile(`inRange\(value, (\d+), (\d+)\)`)
+	inRangeCall = regexp.MustCompile(`inRange\(value, (\w+), (\w+)\)`)
+	defineLine  = regexp.MustCompile(`(?m)^#define[ \t]+(\w+)[ \t]+(\w+)`)
 )
+
+func defines(source string) map[string]string {
+	names := map[string]string{}
+	for _, m := range defineLine.FindAllStringSubmatch(source, -1) {
+		names[m[1]] = m[2]
+	}
+	return names
+}
+
+// a number, or a constant that is one or that names another that is
+func constantValue(text string, names map[string]string) (int, bool) {
+	for i := 0; i < 5; i++ {
+		if n, err := strconv.Atoi(text); err == nil {
+			return n, true
+		}
+		text = names[text]
+	}
+	return 0, false
+}
 
 func functionBody(source, name string) string {
 	start := strings.Index(source, "void "+name+"(")
@@ -315,7 +339,7 @@ func functionBody(source, name string) string {
 }
 
 // the cases of the function's outermost switch, each with the first inRange() check of its body
-func switchCases(body string) map[int]firmwareNrpn {
+func switchCases(body string, names map[string]string) map[int]firmwareNrpn {
 	cases := map[int]firmwareNrpn{}
 	depth, switchDepth := 0, -1
 	var pending []int
@@ -335,10 +359,10 @@ func switchCases(body string) map[int]firmwareNrpn {
 			pending = nil
 		}
 		if m := inRangeCall.FindStringSubmatch(trimmed); m != nil && len(pending) > 0 && depth >= switchDepth {
-			lo, _ := strconv.Atoi(m[1])
-			hi, _ := strconv.Atoi(m[2])
+			lo, loOk := constantValue(m[1], names)
+			hi, hiOk := constantValue(m[2], names)
 			for _, n := range pending {
-				cases[n] = firmwareNrpn{lo, hi, true}
+				cases[n] = firmwareNrpn{lo, hi, loOk && hiOk, !loOk || !hiOk}
 			}
 			pending = nil
 		}
@@ -357,8 +381,13 @@ func checkNrpnTable(repo string, parameters []nrpnParameter) error {
 	if err != nil {
 		return err
 	}
-	received := switchCases(functionBody(string(source), "receivedNrpn"))
-	answered := switchCases(functionBody(string(source), "sendNrpnParameter"))
+	main, err := os.ReadFile(filepath.Join(repo, "linnstrument-firmware.ino"))
+	if err != nil {
+		return err
+	}
+	names := defines(string(main))
+	received := switchCases(functionBody(string(source), "receivedNrpn"), names)
+	answered := switchCases(functionBody(string(source), "sendNrpnParameter"), names)
 	if len(received) < 50 || len(answered) < 50 {
 		return fmt.Errorf("ls_midi.ino: found %d received and %d answered NRPN cases, the switch layout must have changed", len(received), len(answered))
 	}
@@ -381,6 +410,9 @@ func checkNrpnTable(repo string, parameters []nrpnParameter) error {
 			problems = append(problems, fmt.Sprintf("NRPN %d is in midi.md but receivedNrpn() has no case for it", p.Number))
 			continue
 		}
+		if fw.unknown {
+			problems = append(problems, fmt.Sprintf("NRPN %d: receivedNrpn() checks a range with a constant that has no number in linnstrument-firmware.ino", p.Number))
+		}
 		if fw.ranged && p.Kind != "action" && (fw.min != p.Min || fw.max != p.Max) {
 			problems = append(problems, fmt.Sprintf("NRPN %d: midi.md says %d-%d, receivedNrpn() checks inRange(value, %d, %d)", p.Number, p.Min, p.Max, fw.min, fw.max))
 		}
@@ -389,7 +421,7 @@ func checkNrpnTable(repo string, parameters []nrpnParameter) error {
 		}
 	}
 	for n := range received {
-		if n == 299 {
+		if notSettings[n] {
 			continue
 		}
 		if !documented[n] {

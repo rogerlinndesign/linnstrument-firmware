@@ -36,7 +36,8 @@ const float switchHeightUnits = 0.42f;
 // the silicone a mid grey and its grooves darker, as Roger Linn Design's pictures of the surface
 // draw them, so that a white LED shows against an unlit pad
 const juce::Colour plateGrey(0xff9d9d9a);
-const char* const colourNames[12] = { "off", "red", "yellow", "green", "cyan", "blue", "magenta", "off", "white", "orange", "lime", "pink" };
+const char* const colourNames[18] = { "off", "red", "yellow", "green", "cyan", "blue", "magenta", "off", "white", "orange", "lime", "pink",
+                                      "amber", "teal", "sky blue", "violet", "rose", "mint" };
 
 // the control switches take the gutter, the plate holds the other columns
 float widthUnits(int columns) {
@@ -131,6 +132,24 @@ juce::Colour Surface::switchInk() {
   return juce::Colour(0xff111111);
 }
 
+bool Surface::ledLit(const firmware::Led& led) {
+  return led.color != 0 && led.color != 7;
+}
+
+float Surface::ledStrength(const firmware::Led& led) {
+  if (!led.mixed) return 1.0f;
+  int most = juce::jmax(led.rgb >> 8 & 15, led.rgb >> 4 & 15, led.rgb & 15);
+  return std::pow((float) most / (float) led.most, 1.0f / 2.2f);
+}
+
+juce::Colour Surface::ledColourFor(const firmware::Led& led) {
+  if (!led.mixed) return ledColourFor(led.color);
+  if (led.shadeOf != 0) return ledColourFor(led.shadeOf);
+  int most = juce::jmax(1, led.rgb >> 8 & 15, led.rgb >> 4 & 15, led.rgb & 15);
+  auto seen = [most](int level) { return std::pow((float) (level & 15) / (float) most, 1.0f / 2.2f); };
+  return juce::Colour::fromFloatRGBA(seen(led.rgb >> 8), seen(led.rgb >> 4), seen(led.rgb), 1.0f);
+}
+
 juce::Colour Surface::ledColourFor(int color) {
   switch (color) {
     case 1: return juce::Colour(0xffff4a3d);
@@ -143,6 +162,12 @@ juce::Colour Surface::ledColourFor(int color) {
     case 9: return juce::Colour(0xffff9a2e);
     case 10: return juce::Colour(0xffb8f04a);
     case 11: return juce::Colour(0xffff7ac2);
+    case 12: return juce::Colour(0xffffb52e);
+    case 13: return juce::Colour(0xff3fd0b0);
+    case 14: return juce::Colour(0xff7cc4ff);
+    case 15: return juce::Colour(0xffa56bff);
+    case 16: return juce::Colour(0xffff5c8a);
+    case 17: return juce::Colour(0xff9af5c8);
   }
   return juce::Colours::transparentBlack;
 }
@@ -324,19 +349,20 @@ void Surface::setDarkMaterial(bool on) {
 }
 
 void Surface::paintDarkPad(juce::Graphics& g, juce::Rectangle<float> pad, float rounding, juce::Colour lit) {
-  if (lit.isTransparent()) {
+  if (!lit.isOpaque()) {
     g.setGradientFill(juce::ColourGradient(darkPadTop, 0, pad.getY(), darkPadFoot, 0, pad.getBottom(), false));
     g.fillRoundedRectangle(pad, rounding);
   }
-  else {
+  if (!lit.isTransparent()) {
     // the LED under the silicone: a paler shade of its colour at the centre, as coloured silicone
-    // lit from below shows it, its colour, fading into the dark
-    float reach = juce::jmax(pad.getWidth(), pad.getHeight()) * 0.72f;
-    auto centre = lit.withAlpha(1.0f).interpolatedWith(juce::Colours::white, 0.45f).withAlpha(lit.getFloatAlpha());
+    // lit from below shows it, its colour, fading into the dark; a dim one the same light, but fainter
+    float reach = juce::jmax(pad.getWidth(), pad.getHeight()) * 0.72f, strength = lit.getFloatAlpha();
+    auto colour = lit.withAlpha(1.0f), centre = colour.interpolatedWith(juce::Colours::white, 0.45f);
     juce::ColourGradient glow(centre, pad.getCentreX(), pad.getCentreY(), darkPadFoot, pad.getCentreX() + reach, pad.getCentreY(), true);
-    glow.addColour(0.06, centre.interpolatedWith(lit, 0.25f));
-    glow.addColour(0.3, lit);
-    glow.addColour(0.72, lit.interpolatedWith(darkPadFoot, 0.55f));
+    glow.addColour(0.06, centre.interpolatedWith(colour, 0.25f));
+    glow.addColour(0.3, colour);
+    glow.addColour(0.72, colour.interpolatedWith(darkPadFoot, 0.55f));
+    glow.multiplyOpacity(strength);
     g.setGradientFill(glow);
     g.fillRoundedRectangle(pad, rounding);
   }
@@ -383,8 +409,9 @@ void Surface::paintPads(juce::Graphics& g) {
       if (col > 0 && hidden && hidden(col, row)) continue;
       float rounding = col == 0 ? switchCorner() : radius;
       firmware::Led led = ledShown(col, row);
-      bool lit = led.color != 0 && led.color != 7 && engine.firmware().pulseOn(led.display);
-      juce::Colour colour = lit ? ledColour(led.color) : juce::Colours::transparentBlack;
+      bool lit = ledLit(led) && engine.firmware().pulseOn(led.display);
+      float strength = ledStrength(led);
+      juce::Colour colour = lit ? (led.mixed ? ledColourFor(led).withAlpha(strength) : ledColour(led.color)) : juce::Colours::transparentBlack;
       if (int split = col > 0 ? faderOf(col, row) : -1; split >= 0) {
         auto& f = faders[split];
         float level = (float) f.values[row] / 127.0f * (float) f.length;
@@ -399,10 +426,11 @@ void Surface::paintPads(juce::Graphics& g) {
       }
       if (lit && !dark) {
         // the same light as the console's: white hot centre, the colour, fading into the grey
-        juce::ColourGradient glow(juce::Colours::white, pad.getCentreX(), pad.getCentreY(),
+        juce::ColourGradient glow(padGrey.interpolatedWith(juce::Colours::white, strength), pad.getCentreX(), pad.getCentreY(),
                                   padGrey, pad.getCentreX() + padSize * 0.707f, pad.getCentreY(), true);
-        glow.addColour(0.22, colour);
-        glow.addColour(0.6, colour.interpolatedWith(padGrey, 0.45f));
+        auto light = padGrey.interpolatedWith(colour.withAlpha(1.0f), strength);
+        glow.addColour(0.22, light);
+        glow.addColour(0.6, light.interpolatedWith(padGrey, 0.45f));
         glow.addColour(0.85, padGrey);
         g.setGradientFill(glow);
         g.fillRoundedRectangle(pad, rounding);
@@ -453,7 +481,7 @@ void Surface::paintPads(juce::Graphics& g) {
     // on the dark material light on an unlit switch, dark on its light
     if (dark && onSwitches) {
       auto led = ledShown(0, row);
-      bool on = led.color != 0 && led.color != 7 && engine.firmware().pulseOn(led.display);
+      bool on = ledLit(led) && engine.firmware().pulseOn(led.display);
       ink = on ? switchInk() : juce::Colour(0xffe6e5e1);
     }
     g.setColour(ink);
@@ -520,8 +548,8 @@ std::vector<uint32_t> Surface::shownState() const {
   for (int col = 0; col < columns; ++col) {
     for (int row = 0; row < 8; ++row) {
       auto led = f.led(col, row);
-      bool lit = led.color != 0 && led.color != 7 && f.pulseOn(led.display);
-      state.push_back((uint32_t) led.color | (uint32_t) (lit ? 0x100 : 0));
+      bool lit = ledLit(led) && f.pulseOn(led.display);
+      state.push_back((uint32_t) led.color | (uint32_t) (lit ? 0x100 : 0) | (uint32_t) led.rgb << 16);
       Engine::TouchView touch;
       if (engine.touchAt(col, row, touch))
         state.push_back(0x80000000u | (uint32_t) (touch.xFraction * 1023) | (uint32_t) (touch.yFraction * 1023) << 10 | (uint32_t) (touch.pressure * 1023) << 20);
@@ -654,7 +682,7 @@ void Surface::focusLost(FocusChangeType) {
 juce::String Surface::describeFocusedCell() const {
   if (!focusCell.valid()) return {};
   firmware::Led led = engine.firmware().led(focusCell.col, focusCell.row);
-  juce::String text = "Column " + juce::String(focusCell.col) + ", row " + juce::String(focusCell.row) + ", " + colourNames[juce::jlimit(0, 11, (int) led.color)];
+  juce::String text = "Column " + juce::String(focusCell.col) + ", row " + juce::String(focusCell.row) + ", " + colourNames[juce::jlimit(0, 17, (int) led.color)];
   if (touches.isLatched(focusCell.col, focusCell.row)) text += ", held";
   else if (engine.isTouched(focusCell.col, focusCell.row)) text += ", pressed";
   return text;
