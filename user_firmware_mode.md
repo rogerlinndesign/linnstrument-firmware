@@ -43,7 +43,8 @@ It can:
 * report each cell press and release as a MIDI note, with the velocity the firmware measured
 * stream the pressure, the left-right position and the up-down position of every touch
 * track a finger sliding from cell to cell along a row
-* light any cell in any of ten colors, one message per cell for a whole surface
+* light any cell in any of sixteen colors with one message per cell for a whole surface, or in any
+  of 4096 colors with two
 * draw text in the firmware's own fonts, still or scrolling
 * tell you which model and firmware it is
 * be switched on and off remotely, and tell you when the player switches it by hand
@@ -207,6 +208,13 @@ message that clears the whole surface, but a full run of CC 25 with value 0 does
 leaving the mode. Repaint only the cells that changed rather than the whole surface on every
 step.
 
+NRPN 288 lights the cell under the cursor in any color. Its value is red times 256 plus green
+times 16 plus blue, each from 0 to 15, so 3840 is red and 4095 is the brightest white. NRPN 289
+does the same and then moves the cursor on like CC 25. Once one of them is selected with CC 99 and
+CC 98, every next cell only takes CC 6 and CC 38, which hold the value divided by 128 and what's
+left of it. The value 0 is black, which covers the lights below like CC 22 with 7 does. Values
+above 4095 are ignored. They came after firmware 2.4.0, which ignores both.
+
 CC 23 and CC 24, which store and clear custom light patterns, belong to the normal firmware and
 have no use here.
 
@@ -294,6 +302,8 @@ Incoming:
 | NRPN 245 | any     | 0 or 1       | Leave or enter User Firmware Mode                         |
 | NRPN 299 | any     | 245          | Reply with NRPN 245 and the current state                 |
 | NRPN 299 | any     | 272 to 275   | Reply with the model, firmware version, build, calibrated |
+| NRPN 288 | any     | 0 to 4095    | Light the selected cell in any color                      |
+| NRPN 289 | any     | 0 to 4095    | The same, and select the next one                         |
 | CC 9     | row     | 0 or 1       | Slide mode for that row                                   |
 | CC 10    | row     | 0 or 1       | X data for that row                                       |
 | CC 11    | row     | 0 or 1       | Y data for that row                                       |
@@ -413,6 +423,8 @@ Here are a few recipes in `sendmidi` form, all on channel 1 unless the row's cha
   on a 128.
 * Paint a column: `cc 20 5` then, for each row, `cc 21 ROW cc 22 COLOR`. Note that CC 25 only
   runs along a row.
+* Fade a cell from black to red: `cc 20 COL cc 21 ROW`, then `nrpn 288 256`, `nrpn 288 512` and
+  so on up to `nrpn 288 3840`.
 * Light the cell under a finger and restore it afterwards: on Note On
   `cc 20 COL cc 21 ROW cc 22 8` (white), and on Note Off the same with the cell's own color from
   your copy of the surface. You have to keep that copy yourself, since the instrument can't be

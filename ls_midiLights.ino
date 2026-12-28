@@ -21,6 +21,7 @@ CC 20 and 21 position a cursor and CC 22 colors the cell under it. These add, on
   CC 27  append a character to the text, 0 clears it
   CC 28  draw the text at the cursor in the given color, then clear it
   CC 29  scroll the text across the cursor's row in the given color, then clear it
+  NRPN 288 color the cell under the cursor in any color, and 289 also moves the cursor like CC 25
   NRPN 272 to 275 answer NRPN 299 with the model, the firmware version, its build and whether
          the instrument is calibrated
 
@@ -68,10 +69,26 @@ void midiPaintAndAdvance(byte color) {
   if (midiLightsAllowed()) {
     setLed(midiCellColCC, midiCellRowCC, color, cellOn, midiLightsLayer());
   }
+  midiAdvanceCursor();
+}
+
+void midiAdvanceCursor() {
   midiCellColCC += 1;
   if (midiCellColCC >= NUMCOLS) {
     midiCellColCC = 0;
     midiCellRowCC += 1;
+  }
+}
+
+// value: red * 256 + green * 16 + blue, 0 to 15 each; 0 is black, which covers the lights below
+void midiPaintRgb(int value, boolean advance) {
+  if (midiCellRowCC >= NUMROWS || !inRange(value, 0, 0xfff)) return;
+  if (midiLightsAllowed()) {
+    setLedRgb(midiCellColCC, midiCellRowCC, value, cellOn, midiLightsLayer());
+    checkRefreshLedColumn(micros());
+  }
+  if (advance) {
+    midiAdvanceCursor();
   }
 }
 

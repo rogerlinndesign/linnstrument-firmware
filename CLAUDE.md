@@ -340,7 +340,7 @@ File map:
 * `ls_midi.ino`, `ls_midi.h`: all MIDI in and out, the output queue
   (`midiOutQueue`), the NRPN settings API, clock, program change.
 * `ls_midiLights.ino`: the helpers behind lights and text over MIDI (CC 25
-  to 29) and the read-only model and version NRPNs, for scripts and user
+  to 29, NRPN 288 and 289) and the read-only model and version NRPNs, for scripts and user
   firmware mode; the CC and NRPN dispatch itself is in `ls_midi.ino`.
 * `ls_lowRow.ino`: low row modes (sustain, restrike, strum, arpeggiator, bend,
   CC).

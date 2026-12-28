@@ -1393,6 +1393,10 @@ void receivedNrpn(int parameter, int value, int channel) {
         }
       }
       break;
+    // Cell Color In Red, Green And Blue, and the same moving on to the next cell
+    case 288: case 289:
+      midiPaintRgb(value, parameter == 289);
+      return;                                                     // nothing to update but the cell, and a stream of these has to be quick
     // Query for the value of a particular parameter
     case 299:
       sendNrpnParameter(value, channel);

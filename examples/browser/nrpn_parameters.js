@@ -1419,63 +1419,63 @@ limitations under the License.
         "options": [
           {
             "value": 0,
-            "label": "Same"
+            "label": "Cell"
           },
           {
             "value": 1,
-            "label": "Crosses"
+            "label": "Same"
           },
           {
             "value": 2,
-            "label": "Circles"
+            "label": "Crosses"
           },
           {
             "value": 3,
-            "label": "Squares"
+            "label": "Circles"
           },
           {
             "value": 4,
-            "label": "Diamonds"
+            "label": "Squares"
           },
           {
             "value": 5,
-            "label": "Stars"
+            "label": "Diamonds"
           },
           {
             "value": 6,
-            "label": "Sparkles"
+            "label": "Stars"
           },
           {
             "value": 7,
-            "label": "Curtains"
+            "label": "Sparkles"
           },
           {
             "value": 8,
-            "label": "Blinds"
+            "label": "Curtains"
           },
           {
             "value": 9,
-            "label": "Targets"
+            "label": "Blinds"
           },
           {
             "value": 10,
-            "label": "Up"
+            "label": "Targets"
           },
           {
             "value": 11,
-            "label": "Down"
+            "label": "Up"
           },
           {
             "value": 12,
-            "label": "Left"
+            "label": "Down"
           },
           {
             "value": 13,
-            "label": "Right"
+            "label": "Left"
           },
           {
             "value": 14,
-            "label": "Orbits"
+            "label": "Right"
           }
         ],
         "description": "Split Left Touch Animation, see the touch animation values below"
@@ -2941,63 +2941,63 @@ limitations under the License.
         "options": [
           {
             "value": 0,
-            "label": "Same"
+            "label": "Cell"
           },
           {
             "value": 1,
-            "label": "Crosses"
+            "label": "Same"
           },
           {
             "value": 2,
-            "label": "Circles"
+            "label": "Crosses"
           },
           {
             "value": 3,
-            "label": "Squares"
+            "label": "Circles"
           },
           {
             "value": 4,
-            "label": "Diamonds"
+            "label": "Squares"
           },
           {
             "value": 5,
-            "label": "Stars"
+            "label": "Diamonds"
           },
           {
             "value": 6,
-            "label": "Sparkles"
+            "label": "Stars"
           },
           {
             "value": 7,
-            "label": "Curtains"
+            "label": "Sparkles"
           },
           {
             "value": 8,
-            "label": "Blinds"
+            "label": "Curtains"
           },
           {
             "value": 9,
-            "label": "Targets"
+            "label": "Blinds"
           },
           {
             "value": 10,
-            "label": "Up"
+            "label": "Targets"
           },
           {
             "value": 11,
-            "label": "Down"
+            "label": "Up"
           },
           {
             "value": 12,
-            "label": "Left"
+            "label": "Down"
           },
           {
             "value": 13,
-            "label": "Right"
+            "label": "Left"
           },
           {
             "value": 14,
-            "label": "Orbits"
+            "label": "Right"
           }
         ],
         "description": "Split Right Touch Animation, see the touch animation values below"
@@ -5001,62 +5001,66 @@ limitations under the License.
       "touchAnimation": [
         {
           "value": 0,
-          "label": "Same"
+          "label": "Cell"
         },
         {
           "value": 1,
-          "label": "Crosses"
+          "label": "Same"
         },
         {
           "value": 2,
-          "label": "Circles"
+          "label": "Crosses"
         },
         {
           "value": 3,
-          "label": "Squares"
+          "label": "Circles"
         },
         {
           "value": 4,
-          "label": "Diamonds"
+          "label": "Squares"
         },
         {
           "value": 5,
-          "label": "Stars"
+          "label": "Diamonds"
         },
         {
           "value": 6,
-          "label": "Sparkles"
+          "label": "Stars"
         },
         {
           "value": 7,
-          "label": "Curtains"
+          "label": "Sparkles"
         },
         {
           "value": 8,
-          "label": "Blinds"
+          "label": "Curtains"
         },
         {
           "value": 9,
-          "label": "Targets"
+          "label": "Blinds"
         },
         {
           "value": 10,
-          "label": "Up"
+          "label": "Targets"
         },
         {
           "value": 11,
-          "label": "Down"
+          "label": "Up"
         },
         {
           "value": 12,
-          "label": "Left"
+          "label": "Down"
         },
         {
           "value": 13,
-          "label": "Right"
+          "label": "Left"
         },
         {
           "value": 14,
+          "label": "Right"
+        },
+        {
+          "value": 15,
           "label": "Orbits"
         }
       ]

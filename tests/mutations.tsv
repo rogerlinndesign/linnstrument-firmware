@@ -274,6 +274,9 @@ led_colors_are_lit_at_full_strength	ls_leds.ino	  0xf0f, 0x000, 0x8ff, 0xf80,	  
 led_colors_are_lit_at_full_strength	ls_leds.ino	  0xfb0, 0x0f8,	  0xfb0, 0x0f0,
 led_any_color_reaches_the_engine_and_is_stored_as_the_nearest	ls_leds.ino	#define LED_CELL_COLOR_MASK   0x7ff8u	#define LED_CELL_COLOR_MASK   0x3ff8u
 led_any_color_reaches_the_engine_and_is_stored_as_the_nearest	ls_leds.ino	if (distance < nearestDistance) {	if (nearest == COLOR_OFF) {
+ufm_nrpn_288_colors_the_cursor_cell_in_any_color	ls_midiLights.ino	!inRange(value, 0, 0xfff)	false
+ufm_nrpn_289_moves_on_and_repeats_with_the_data_alone	ls_midi.ino	midiPaintRgb(value, parameter == 289);	midiPaintRgb(value, false);
+ufm_nrpn_289_moves_on_and_repeats_with_the_data_alone	ls_midiLights.ino	if (midiCellRowCC >= NUMROWS || !inRange(value, 0, 0xfff)) return;	if (midiCellRowCC >= NUMROWS) return;\n  if (!inRange(value, 0, 0xfff)) { if (advance) midiAdvanceCursor(); return; }
 shades_fader_shows_the_values_between_two_cells	ls_displayModes.ino	constrain(fxdReached, 0, FXD_CALX_FULL_UNIT) * 255 / FXD_CALX_FULL_UNIT;	fxdReached >= FXD_CALX_HALF_UNIT ? 255 : 0;
 shades_low_row_fader_is_black_after_its_end	ls_displayModes.ino	setLed(col, row, COLOR_BLACK, cellOn, layer);	clearLed(col, row, layer);
 shades_pressure_bar_shows_the_pressure_between_two_cells	ls_displayModes.ino	int strength = constrain(reached - (c-1) * 255, 0, 255);	int strength = reached - (c-1) * 255 >= 255 ? 255 : 0;
