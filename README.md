@@ -59,7 +59,7 @@ the firmware into `build/` and `go run ./tools/linnstrument test` runs the deskt
 `tests/`. The same tool flashes a unit and backs up and restores its settings. `tools/virtual/`
 builds the Virtual LinnStrument. Every push to GitHub is also compiled by GitHub Actions, which
 attaches the resulting `.bin` file, the tool and the Virtual LinnStrument for Apple silicon Macs
-to the workflow run, so you don't have to install anything to get a build.
+to the workflow runs, so you don't have to install anything to get a build.
 
 On Apple silicon Macs, the Arduino SAM toolchain is an Intel binary and needs Rosetta installed
 (`softwareupdate --install-rosetta`).

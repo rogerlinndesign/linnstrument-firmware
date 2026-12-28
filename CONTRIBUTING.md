@@ -126,8 +126,8 @@ own computer, here's what you need, roughly in this order:
   (brew.sh), `brew install go arduino-cli cmake` installs both, and CMake
   too. If you build in the Arduino IDE instead you need neither, but the tests
   still need Go.
-* **Without Go**, you can use the prebuilt tool that every green Actions run
-  attaches. It does `backup`, `restore`, `flash`, `update` and `serve`. Unzip
+* **Without Go**, you can use the prebuilt tool that the Actions runs
+  attach. It does `backup`, `restore`, `flash`, `update` and `serve`. Unzip
   `linnstrument-tool-macos` or `linnstrument-tool-linux-windows`, followed by
   the version and commit, and put the binary in the repository folder. A
   "Download ZIP" copy will do, since it holds the bossac the tool flashes with
@@ -193,13 +193,16 @@ There are three ways to build, and they all produce the same firmware:
    the one to give the Updater. Once the core has been compiled, this takes
    about ten seconds. See "What to install".
 3. **GitHub Actions.** Every push to any branch, and every pull request, is
-   compiled automatically. Open the "Actions" tab on GitHub, click the run for
-   your commit, and download the firmware from "Artifacts" at the bottom. The
-   download is a zip, so unzip it to get the `.bin`. The same run attaches
-   prebuilt `linnstrument` tool binaries for Linux, Windows and macOS, the
-   Virtual LinnStrument for Apple silicon Macs, and a screenshot of it
-   running. Every artifact is named after the firmware version and the commit,
-   for example `linnstrument-firmware-241.078-1a2b3c4` for the firmware,
+   compiled automatically. Open the "Actions" tab on GitHub, click the "Build
+   firmware" run for your commit, and download the firmware from "Artifacts" at
+   the bottom. The download is a zip, so unzip it to get the `.bin`. The same
+   run attaches prebuilt `linnstrument` tool binaries for Linux and Windows.
+   The "Build for the Mac" run of the same commit attaches the one for macOS,
+   the Virtual LinnStrument for Apple silicon Macs, and a screenshot of it
+   running. That run can take longer or fail when GitHub has no Mac available,
+   which says nothing about the firmware. Every artifact is named after the
+   firmware version and the commit, for example
+   `linnstrument-firmware-241.078-1a2b3c4` for the firmware,
    `virtual-linnstrument-macos-241.078-1a2b3c4.zip` for the app and
    `virtual-linnstrument-241.078-1a2b3c4.png` for the screenshot. The tool
    tells you the same with `./linnstrument-macos version`, and the app in its
@@ -474,10 +477,10 @@ one can't:
   ask, review the change, have it push, wait for the Actions run (enabled on
   the fork once, see "Getting the code"), download the `.bin`, flash with the
   Updater, test. A red run means a check failed and nothing was offered: tell
-  the assistant, which reads the failure and pushes a fix. The same green run
-  also offers the Virtual LinnStrument for Apple silicon Macs, built from your
-  change: a way to see it run before it touches the instrument (its README
-  says how to open it).
+  the assistant, which reads the failure and pushes a fix. The "Build for the
+  Mac" run also offers the Virtual LinnStrument for Apple silicon Macs, built
+  from your change: a way to see it run before it touches the instrument (its
+  README says how to open it).
 * **Claude Code in VS Code**: install the Claude Code extension, open the
   repository folder, and chat in the side panel. Same workflow, with the files
   visible next to the conversation, and with the toolchain installed it

@@ -52,8 +52,9 @@ Rules and facts:
   compiler fails with "bad CPU type in executable", Rosetta is missing. Tell
   the person rather than working around it. GitHub Actions
   (`.github/workflows/build.yml`) compiles every push on x86 runners and
-  attaches the `.bin`, prebuilt `linnstrument` tool binaries for Linux,
-  Windows and macOS, and the Virtual LinnStrument as a zip with a screenshot
+  attaches the `.bin` and prebuilt `linnstrument` tool binaries for Linux and
+  Windows. A separate run (`.github/workflows/mac.yml`) attaches the tool for
+  macOS, and the Virtual LinnStrument as a zip with a screenshot
   of it running beside it, the one way to see the firmware run from a session
   that cannot build.
 * The end of the output reports flash use ("Sketch uses N bytes") and, added
@@ -275,7 +276,8 @@ toolchain and no terminal. For them:
   instrument shows them, and give the test steps on the instrument.
 * Pushing is the only way they get a build. Ask before pushing as always, and
   say that pushing their branch is safe and starts the build. Then give the
-  link to the Actions run and the firmware artifact's name once it is green.
+  link to the "Build firmware" run and the firmware artifact's name once it is
+  green. The "Build for the Mac" run beside it doesn't hold up the firmware.
   Only a green run offers the firmware: the builds wait for the tests, and a
   run that ends red deletes what it attached. If you cannot see the run, give
   them the Actions page of their fork and ask whether it shows a green tick or

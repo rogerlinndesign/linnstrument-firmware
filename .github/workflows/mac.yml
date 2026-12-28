@@ -1,0 +1,205 @@
+# Copyright 2026 Roger Linn Design (https://www.rogerlinndesign.com)
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+name: Build for the Mac
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+# like build.yml: the tests first, and only a green run offers anything to download. A run that got
+# no Mac from GitHub is cancelled after a while and can be started again by itself
+jobs:
+  test:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Desktop tests
+        run: go run ./tools/linnstrument test
+
+      - name: Example tests
+        run: node --test examples/browser/*.test.js
+
+      - name: Check midi.md against the firmware and the generated NRPN table
+        run: go test ./... && go run ./tools/linnstrument nrpns && git diff --exit-code examples/browser/nrpn_parameters.js
+
+  tool:
+    needs: test
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Name the build after the version and commit
+        run: echo "BUILD_NAME=$(tools/build-name.sh "$GITHUB_SHA")" >> "$GITHUB_ENV"
+
+      # the serial port enumerator needs cgo on macOS, so the macOS binaries are built there
+      - name: Build tools/linnstrument for macOS (universal)
+        run: |
+          mkdir -p out
+          CGO_ENABLED=1 GOARCH=arm64 go build -ldflags "-X main.version=$BUILD_NAME" -o out/linnstrument-arm64 ./tools/linnstrument
+          CGO_ENABLED=1 GOARCH=amd64 go build -ldflags "-X main.version=$BUILD_NAME" -o out/linnstrument-amd64 ./tools/linnstrument
+          lipo -create -output out/linnstrument-macos out/linnstrument-arm64 out/linnstrument-amd64
+          rm out/linnstrument-arm64 out/linnstrument-amd64
+
+      # signed and notarised so that a downloaded copy runs without removing its quarantine; a
+      # bare program can't have its ticket stapled, so macOS asks Apple on the first run
+      - name: Import the Developer ID certificate
+        id: signing
+        uses: ./.github/actions/developer-id
+        with:
+          certificate: ${{ secrets.MACOS_CERTIFICATE }}
+          certificate-password: ${{ secrets.MACOS_CERTIFICATE_PWD }}
+          notary-key: ${{ secrets.NOTARY_KEY }}
+          notary-key-id: ${{ secrets.NOTARY_KEY_ID }}
+          notary-issuer-id: ${{ secrets.NOTARY_ISSUER_ID }}
+
+      - name: Sign and notarise the macOS tool
+        if: steps.signing.outputs.identity != '-'
+        env:
+          IDENTITY: ${{ steps.signing.outputs.identity }}
+        run: |
+          codesign --force --timestamp --options=runtime --sign "$IDENTITY" out/linnstrument-macos
+          codesign --verify --strict out/linnstrument-macos
+          ditto -c -k out/linnstrument-macos "$RUNNER_TEMP/linnstrument-macos.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/linnstrument-macos.zip" --keychain-profile notary --wait
+          codesign --verify --check-notarization -R=notarized out/linnstrument-macos
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linnstrument-tool-macos-${{ env.BUILD_NAME }}
+          path: out/*
+
+  virtual:
+    needs: test
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Name the build after the version and commit
+        run: echo "BUILD_NAME=$(tools/build-name.sh "$GITHUB_SHA")" >> "$GITHUB_ENV"
+
+      - name: Build Virtual LinnStrument
+        run: |
+          cmake -S tools/virtual -B build/virtual -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/virtual --config Release -j3
+
+      # its own code: the touches and slides, the engine's pace, the surface and the firmware bridge
+      - name: Run its tests
+        run: build/virtual/VirtualTests_artefacts/Release/VirtualTests
+
+      # two copies of the firmware in one program, as a program running several engines at once needs:
+      # they must still link, and two engines must run side by side without sharing state
+      - name: Run its tests with two copies of the firmware
+        run: |
+          cmake -S tools/virtual -B build/virtual-copies -DCMAKE_BUILD_TYPE=Release -DLINN_FIRMWARE_COPIES=2 -DJUCE_PATH="$PWD/build/virtual/_deps/juce-src"
+          cmake --build build/virtual-copies --config Release --target VirtualTests -j3
+          build/virtual-copies/VirtualTests_artefacts/Release/VirtualTests
+
+      # the built app driven the way a script or an assistant drives it: a tap plays one note
+      - name: Drive it by script
+        run: |
+          app="build/virtual/VirtualLinnStrument_artefacts/Release/Virtual LinnStrument.app/Contents/MacOS/Virtual LinnStrument"
+          printf 'sleep 1\nview\nreceived\ntap 5 3 150\nsleep 0.3\nreceived 1\nquit\n' | "$app" --script - > build/script.txt
+          cat build/script.txt
+          grep -q '^the whole instrument$' build/script.txt
+          test "$(grep -c '^9[0-9A-F] [0-9A-F][0-9A-F] \([1-7][0-9A-F]\|0[1-9A-F]\)$' build/script.txt)" = 1
+          grep -q '^8[0-9A-F] ' build/script.txt
+
+      - name: Screenshot it
+        run: |
+          "build/virtual/VirtualLinnStrument_artefacts/Release/Virtual LinnStrument.app/Contents/MacOS/Virtual LinnStrument" --screenshot "build/virtual-linnstrument-$BUILD_NAME.png"
+
+      # The app is signed with the Developer ID in the repository's secrets and notarised, so it
+      # opens like any downloaded app. Without the secrets, as in a pull request from a fork, it's
+      # signed ad hoc instead: only the linker signs the executable, and macOS calls a downloaded
+      # bundle whose resources aren't sealed damaged, with no Open Anyway.
+      - name: Import the Developer ID certificate
+        id: signing
+        uses: ./.github/actions/developer-id
+        with:
+          certificate: ${{ secrets.MACOS_CERTIFICATE }}
+          certificate-password: ${{ secrets.MACOS_CERTIFICATE_PWD }}
+          notary-key: ${{ secrets.NOTARY_KEY }}
+          notary-key-id: ${{ secrets.NOTARY_KEY_ID }}
+          notary-issuer-id: ${{ secrets.NOTARY_ISSUER_ID }}
+
+      - name: Sign, notarise and zip the app
+        env:
+          IDENTITY: ${{ steps.signing.outputs.identity }}
+        run: |
+          cd build/virtual/VirtualLinnStrument_artefacts/Release
+          zip="$GITHUB_WORKSPACE/build/virtual-linnstrument-macos-$BUILD_NAME.zip"
+          if [ "$IDENTITY" = "-" ]; then
+            codesign --force --deep --sign - "Virtual LinnStrument.app"
+          else
+            codesign --force --deep --strict --timestamp --options=runtime --sign "$IDENTITY" "Virtual LinnStrument.app"
+          fi
+          codesign --verify --deep --strict "Virtual LinnStrument.app"
+          ditto -c -k --keepParent "Virtual LinnStrument.app" "$zip"
+          if [ "$IDENTITY" != "-" ]; then
+            xcrun notarytool submit "$zip" --keychain-profile notary --wait
+            # the ticket reaches Apple's servers a little after the notarisation is accepted
+            for attempt in 1 2 3 4 5 6; do
+              xcrun stapler staple "Virtual LinnStrument.app" && break
+              [ "$attempt" = 6 ] && exit 1
+              sleep 20
+            done
+            spctl --assess --type execute -vv "Virtual LinnStrument.app"
+            rm "$zip"
+            ditto -c -k --keepParent "Virtual LinnStrument.app" "$zip"
+          fi
+
+      # uploaded as they are, so the download is the app's zip itself, not a zip around it
+      - uses: actions/upload-artifact@v7
+        with:
+          path: build/virtual-linnstrument-macos-${{ env.BUILD_NAME }}.zip
+          archive: false
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: build/virtual-linnstrument-${{ env.BUILD_NAME }}.png
+          archive: false
+
+  # a pull request from a fork gets a read-only token, so there this step cannot delete and fails
+  discard:
+    needs: [test, tool, virtual]
+    if: failure() || cancelled()
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Delete the artifacts of a run that did not pass
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for id in $(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" --paginate --jq '.artifacts[].id'); do
+            gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$id"
+          done
