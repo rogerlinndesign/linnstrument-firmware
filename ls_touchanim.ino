@@ -16,37 +16,26 @@ limitations under the License.
 This displays evolved animations for each touch based on the global settings.
 **************************************************************************************************/
 
-int32_t colsInRowsAnimated[MAXROWS];
-unsigned long touchAnimationLastMoment[MAXCOLS][MAXROWS];
-unsigned long touchAnimationSpeed[MAXCOLS][MAXROWS];
-signed char touchAnimationLastState[MAXCOLS][MAXROWS];
-byte lastTouchAnimCol[2];
-byte lastTouchAnimRow[2];
+#define TOUCH_ANIMATION_STEP    256
+#define TOUCH_ANIMATION_DIMMEST 34      // two of the 15 levels, dimmer looks like a hole in the lights
+#define TOUCH_ANIMATION_LIGHT   255     // instead of a color: white, which adds up and mixes with the notes
+
+TouchAnimation touchAnimations[MAX_TOUCH_ANIMATIONS];
+boolean touchAnimationsActive = false;
 
 void initializeTouchAnimation() {
   initializeLedsLayer(LED_LAYER_PLAYED);
+  initializeLedsLayer(LED_LAYER_TOUCHANIM);
 
   prevTouchAnimTimerCount = millis();
 
-  for (byte i = 0; i < 2; ++i) {
-    lastTouchAnimCol[i] = 0;
-    lastTouchAnimRow[i] = 0;
-  }
-
-  for (byte r = 0; r < MAXROWS; ++r) {
-      colsInRowsAnimated[r]= 0;
-  }
-
-  for (byte c = 0; c < MAXCOLS; ++c) {
-    for (byte r = 0; r < MAXROWS; ++r) {
-      touchAnimationLastMoment[c][r] = 0;
-      touchAnimationLastState[c][r] = -1;
-      touchAnimationSpeed[c][r] = 0;
-    }
-  }
+  memset(touchAnimations, 0, sizeof(touchAnimations));
+  touchAnimationsActive = false;
 }
 
 unsigned long calcTouchAnimationSpeed(byte mode, byte value7Bit) {
+  if (mode == playedGlow) return 320 + value7Bit * 218 / 127;
+
   unsigned long speed = 196 - value7Bit;
   switch (mode) {
     case playedBlinds:
@@ -59,370 +48,415 @@ unsigned long calcTouchAnimationSpeed(byte mode, byte value7Bit) {
     case playedOrbits:
       speed = speed / 2;
       break;
+    case playedRipple:
+      speed = speed * 2 / 3;
+      break;
   }
   return speed;
 }
 
-void startTouchAnimation(byte col, byte row, unsigned long speed) {
-  if (touchAnimationLastState[col][row] != -1) {
-      drawTouchedAnimation(col, row, cellOff, touchAnimationLastState[col][row]);
-      touchAnimationLastState[col][row] = -1;
-
-      if (lastTouchAnimCol[1] == col && lastTouchAnimRow[1] == row) {
-        lastTouchAnimCol[1] = lastTouchAnimCol[0];
-        lastTouchAnimRow[1] = lastTouchAnimRow[0];
-        lastTouchAnimCol[0] = col;
-        lastTouchAnimRow[0] = row;
-      }
-  }
-  else {
-    // for expanding touch animations, we only allow two to be active at any given time
-    // in order to prevent the whole surface to be lit up with animated cells
-    switch (Split[getSplitOf(col)].playedTouchMode) {
-      case playedCrosses:
-      case playedCircles:
-      case playedSquares:
-      case playedDiamonds:
-      case playedStars:
-      case playedSparkles:
-      case playedCurtains:
-      case playedBlinds:
-      case playedTargets: {
-        byte clear_col;
-        byte clear_row;
-        // determine which of the last two animations is outdated and should be replaced
-        // with the new one
-        if (cell(lastTouchAnimCol[0], lastTouchAnimRow[0]).touched != touchedCell &&
-            cell(lastTouchAnimCol[1], lastTouchAnimRow[1]).touched == touchedCell) {
-          clear_col = lastTouchAnimCol[0];
-          clear_row = lastTouchAnimRow[0];
-        }
-        else {
-          clear_col = lastTouchAnimCol[1];
-          clear_row = lastTouchAnimRow[1];
-          lastTouchAnimCol[1] = lastTouchAnimCol[0];
-          lastTouchAnimRow[1] = lastTouchAnimRow[0];
-        }
-
-        // stop a previously active animation
-        if (clear_col != 0 && clear_row != 0) {
-          drawTouchedAnimation(clear_col, clear_row, cellOff, touchAnimationLastState[clear_col][clear_row]);
-          touchAnimationLastState[clear_col][clear_row] = -1;
-          colsInRowsAnimated[clear_row] &= ~(int32_t)(1 << clear_col);
-        }
-
-        lastTouchAnimCol[0] = col;
-        lastTouchAnimRow[0] = row;
-        break;
-      }
-    }
-  }
-
-  // store the touch animation info and draw the first frame
-  colsInRowsAnimated[row] |= (int32_t)(1 << col);
-  touchAnimationLastMoment[col][row] = millis();
-  touchAnimationSpeed[col][row] = speed;
-  drawTouchedAnimation(col, row, cellOn, 0);
+// expanding animations, of which only two go on at any given time in order to prevent the whole
+// surface to be lit up with animated cells
+boolean isExpandingTouchAnimation(byte mode) {
+  return mode >= playedCrosses && mode <= playedTargets;
 }
 
-void touchAnimLed(byte col, byte row, byte color, CellDisplay disp) {
-  if (col > 0) {
-    setLed(col, row, color, disp, LED_LAYER_PLAYED);
-  }
+boolean isBeamTouchAnimation(byte mode) {
+  return mode >= playedTargets && mode <= playedRight;
 }
 
-void drawTouchedAnimation(byte col, byte row, CellDisplay disp, signed char state) {
-  byte state_max = 5;
-  switch (Split[getSplitOf(col)].playedTouchMode) {
+// only along the way that the cells move, behind a line it would make that look thick
+boolean leavesTouchAnimationTrail(byte mode) {
+  return mode == playedCrosses || mode == playedStars || mode == playedOrbits || isBeamTouchAnimation(mode);
+}
+
+// light that stays with the finger, also when that slides to another cell
+boolean isFollowingTouchAnimation(byte mode) {
+  return mode >= playedTrail;
+}
+
+int countTouchAnimationSteps(TouchAnimation& a) {
+  switch (a.mode) {
     case playedTargets:
-      state_max = max(max(row, NUMROWS-row), max(col, NUMCOLS-col)) + 1;
-      break;
+      return max(max(a.row, NUMROWS-a.row), max(a.col, NUMCOLS-a.col)) + 1;
     case playedBlinds:
     case playedUp:
     case playedDown:
-      state_max = max(row, NUMROWS-row) + 1;
-      break;
+      return max(a.row, NUMROWS-a.row) + 1;
     case playedCurtains:
     case playedLeft:
     case playedRight:
-      state_max = max(col, NUMCOLS-col) + 1;
-      break;
+      return max(a.col, NUMCOLS-a.col) + 1;
     case playedOrbits:
-      state_max = 8;
-      break;
+      return 8;
   }
+  return 5;
+}
 
-  if (state >= state_max) {
-    if (cell(col, row).touched == touchedCell) {
-      state = state % state_max;
-    }
-    else {
-      touchAnimationLastMoment[col][row] = 0;
-      touchAnimationLastState[col][row] = -1;
-      touchAnimationSpeed[col][row] = 0;
-      colsInRowsAnimated[row] &= ~(int32_t)(1 << col);
-    }
+boolean isTouchAnimationHeld(TouchAnimation& a) {
+  return !a.dropped && cell(a.col, a.row).touched == touchedCell;
+}
+
+TouchAnimation* findTouchAnimation(byte col, byte row) {
+  for (byte i = 0; i < MAX_TOUCH_ANIMATIONS; ++i) {
+    TouchAnimation& a = touchAnimations[i];
+    if (a.strength != 0 && a.col == col && a.row == row) return &a;
   }
-  
-  if (state >= 0 && state < state_max) {
-    touchAnimationLastState[col][row] = state;
+  return NULL;
+}
 
-    byte color = Split[getSplitOf(col)].colorPlayed;
-    switch (Split[getSplitOf(col)].playedTouchMode) {
-      case playedSparkles:
-        if (disp == cellOff) {
-          for (int c = max(col - state, 0); c <= min(col + state, NUMCOLS); ++c) {
-            touchAnimLed(c, row + state, color, disp);
-            touchAnimLed(c, row - state, color, disp);
-          }
-          for (int r = max(row - state, 0); r <= min(row + state, NUMROWS); ++r) {
-            touchAnimLed(col + state, r, color, disp);
-            touchAnimLed(col - state, r, color, disp);
-          }
-        }
-        else {
-          int c1 = random(max(col - state, 0), min(col + state, NUMCOLS) + 1);
-          touchAnimLed(c1, row + state, color, disp);
-          int c2 = random(max(col - state, 0), min(col + state, NUMCOLS) + 1);
-          touchAnimLed(c2, row - state, color, disp);
-          int r1 = random(max(row - state, 0), min(row + state, NUMROWS) + 1);
-          touchAnimLed(col + state, r1, color, disp);
-          int r2 = random(max(row - state, 0), min(row + state, NUMROWS) + 1);
-          touchAnimLed(col - state, r2, color, disp);
-        }
-        break;
-      case playedSquares:
-        for (int c = max(col - state, 0); c <= min(col + state, NUMCOLS); ++c) {
-          touchAnimLed(c, row + state, color, disp);
-          touchAnimLed(c, row - state, color, disp);
-        }
-        for (int r = max(row - state, 0); r <= min(row + state, NUMROWS); ++r) {
-          touchAnimLed(col + state, r, color, disp);
-          touchAnimLed(col - state, r, color, disp);
-        }
-        break;
-      case playedDiamonds: {
-        int c = col - state, r = row;
-        for (; c <= col; ++c, ++r) {
-          touchAnimLed(c, r, color, disp);
-        }
-        c = col; r = row + state;
-        for (; r >= row; ++c, --r) {
-          touchAnimLed(c, r, color, disp);
-        }
-        c = col + state; r = row;
-        for (; c >= col; --c, --r) {
-          touchAnimLed(c, r, color, disp);
-        }
-        c = col; r = row - state;
-        for (; r <= row; --c, ++r) {
-          touchAnimLed(c, r, color, disp);
-        }
+// which ones make place for a new one first: those that are dropped, then those let go
+byte rankTouchAnimation(TouchAnimation& a) {
+  return a.dropped ? 0 : isTouchAnimationHeld(a) ? 2 : 1;
+}
+
+void startTouchAnimation(byte col, byte row, unsigned long speed) {
+  byte mode = Split[getSplitOf(col)].playedTouchMode;
+
+  // that of the same cell, a free one, or else the first one to make place
+  TouchAnimation* start = findTouchAnimation(col, row);
+  TouchAnimation* oldest[2] = {NULL, NULL};
+  byte expanding = 0;
+  for (byte i = 0; i < MAX_TOUCH_ANIMATIONS; ++i) {
+    TouchAnimation& a = touchAnimations[i];
+    if (&a == start || a.strength == 0 || a.dropped || !isExpandingTouchAnimation(a.mode)) continue;
+    expanding += 1;
+    // those that aren't touched anymore go first, then the ones that started first
+    byte held = isTouchAnimationHeld(a) ? 1 : 0;
+    if (!oldest[held] || (short)(a.order - oldest[held]->order) < 0) oldest[held] = &a;
+  }
+  if (isExpandingTouchAnimation(mode) && expanding >= 2) {
+    (oldest[0] ? oldest[0] : oldest[1])->dropped = true;
+  }
+  if (!start) {
+    byte startRank = 0;
+    for (byte i = 0; i < MAX_TOUCH_ANIMATIONS; ++i) {
+      TouchAnimation& a = touchAnimations[i];
+      if (a.strength == 0) {
+        start = &a;
         break;
       }
-      case playedBlinds:
-        for (byte c = 0; c < NUMCOLS; ++c) {
-          touchAnimLed(c, row + state, color, disp);
-          touchAnimLed(c, row - state, color, disp);
-        }
-        break;
-      case playedCurtains:
-        for (byte r = 0; r < NUMROWS; ++r) {
-          touchAnimLed(col + state, r, color, disp);
-          touchAnimLed(col - state, r, color, disp);
-        }
-        break;
-      case playedCircles:
-        switch (state) {
-          case 1:
-            touchAnimLed(col, row + state, color, disp);
-            touchAnimLed(col, row - state, color, disp);
-            touchAnimLed(col - state, row, color, disp);
-            touchAnimLed(col + state, row, color, disp);
-            break;
-          case 2:
-            touchAnimLed(col - 1, row + state, color, disp);
-            touchAnimLed(col + 0, row + state, color, disp);
-            touchAnimLed(col + 1, row + state, color, disp);
-            touchAnimLed(col - 1, row - state, color, disp);
-            touchAnimLed(col + 0, row - state, color, disp);
-            touchAnimLed(col + 1, row - state, color, disp);
-            touchAnimLed(col - state, row - 1, color, disp);
-            touchAnimLed(col - state, row + 0, color, disp);
-            touchAnimLed(col - state, row + 1, color, disp);
-            touchAnimLed(col + state, row - 1, color, disp);
-            touchAnimLed(col + state, row + 0, color, disp);
-            touchAnimLed(col + state, row + 1, color, disp);
-            break;
-          case 3:
-            touchAnimLed(col - 2, row + state - 1, color, disp);
-            touchAnimLed(col - 1, row + state, color, disp);
-            touchAnimLed(col + 0, row + state, color, disp);
-            touchAnimLed(col + 1, row + state, color, disp);
-            touchAnimLed(col + 2, row + state - 1, color, disp);
-            touchAnimLed(col - 2, row - state + 1, color, disp);
-            touchAnimLed(col - 1, row - state, color, disp);
-            touchAnimLed(col + 0, row - state, color, disp);
-            touchAnimLed(col + 1, row - state, color, disp);
-            touchAnimLed(col + 2, row - state + 1, color, disp);
-            touchAnimLed(col - state, row - 1, color, disp);
-            touchAnimLed(col - state, row + 0, color, disp);
-            touchAnimLed(col - state, row + 1, color, disp);
-            touchAnimLed(col + state, row - 1, color, disp);
-            touchAnimLed(col + state, row + 0, color, disp);
-            touchAnimLed(col + state, row + 1, color, disp);
-            break;
-          case 4:
-            touchAnimLed(col - 3, row + state - 1, color, disp);
-            touchAnimLed(col - 2, row + state - 1, color, disp);
-            touchAnimLed(col - 1, row + state, color, disp);
-            touchAnimLed(col + 0, row + state, color, disp);
-            touchAnimLed(col + 1, row + state, color, disp);
-            touchAnimLed(col + 2, row + state - 1, color, disp);
-            touchAnimLed(col + 3, row + state - 1, color, disp);
-            touchAnimLed(col - 3, row - state + 1, color, disp);
-            touchAnimLed(col - 2, row - state + 1, color, disp);
-            touchAnimLed(col - 1, row - state, color, disp);
-            touchAnimLed(col + 0, row - state, color, disp);
-            touchAnimLed(col + 1, row - state, color, disp);
-            touchAnimLed(col + 2, row - state + 1, color, disp);
-            touchAnimLed(col + 3, row - state + 1, color, disp);
-            touchAnimLed(col - state + 1, row - 2, color, disp);
-            touchAnimLed(col - state, row - 1, color, disp);
-            touchAnimLed(col - state, row + 0, color, disp);
-            touchAnimLed(col - state, row + 1, color, disp);
-            touchAnimLed(col - state + 1, row + 2, color, disp);
-            touchAnimLed(col + state - 1, row - 2, color, disp);
-            touchAnimLed(col + state, row - 1, color, disp);
-            touchAnimLed(col + state, row + 0, color, disp);
-            touchAnimLed(col + state, row + 1, color, disp);
-            touchAnimLed(col + state - 1, row + 2, color, disp);
-            break;
-        }
-        break;
-      case playedCrosses:
-        touchAnimLed(col, row + state, color, disp);
-        touchAnimLed(col, row - state, color, disp);
-        touchAnimLed(col - state, row, color, disp);
-        touchAnimLed(col + state, row, color, disp);
-        break;
-      case playedStars:
-        if (state % 2 == 1) {
-          touchAnimLed(col, row + state, color, disp);
-          touchAnimLed(col, row - state, color, disp);
-          touchAnimLed(col - state, row, color, disp);
-          touchAnimLed(col + state, row, color, disp);
-        }
-        else {
-          int half_state =  state / 2;
-          touchAnimLed(col - half_state, row + half_state, color, disp);
-          touchAnimLed(col + half_state, row - half_state, color, disp);
-          touchAnimLed(col - half_state, row - half_state, color, disp);
-          touchAnimLed(col + half_state, row + half_state, color, disp);
-        }
-        break;
-      case playedTargets:
-        for (int r = row + state; r < NUMROWS; ++r) {
-          touchAnimLed(col, r, color, disp);
-        }
-        for (int r = row - state; r >= 0; --r) {
-          touchAnimLed(col, r, color, disp);
-        }
-        for (int c = col - state; c >= 0; --c) {
-          touchAnimLed(c, row, color, disp);
-        }
-        for (int c = col + state; c < NUMCOLS; ++c) {
-          touchAnimLed(c, row, color, disp);
-        }
-        break;
-      case playedUp:
-        for (int r = row + state; r < NUMROWS; ++r) {
-          touchAnimLed(col, r, color, disp);
-        }
-        break;
-      case playedDown:
-        for (int r = row - state; r >= 0; --r) {
-          touchAnimLed(col, r, color, disp);
-        }
-        break;
-      case playedLeft:
-        for (int c = col - state; c >= 0; --c) {
-          touchAnimLed(c, row, color, disp);
-        }
-        break;
-      case playedRight:
-        for (int c = col + state; c < NUMCOLS; ++c) {
-          touchAnimLed(c, row, color, disp);
-        }
-        break;
-      case playedOrbits:
-        switch (state % 4) {
-          case 0: touchAnimLed(col - 1, row + 1, color, disp); touchAnimLed(col + 1, row - 1, color, disp); break;
-          case 1: touchAnimLed(col, row - 1, color, disp); touchAnimLed(col, row + 1, color, disp); break;
-          case 2: touchAnimLed(col + 1, row + 1, color, disp); touchAnimLed(col - 1, row - 1, color, disp); break;
-          case 3: touchAnimLed(col - 1, row, color, disp); touchAnimLed(col + 1, row, color, disp); break;
-        }
-        break;
+      byte rank = rankTouchAnimation(a);
+      if (!start || rank < startRank || (rank == startRank && (short)(a.order - start->order) < 0)) {
+        start = &a;
+        startRank = rank;
+      }
     }
+  }
+
+  static unsigned short order = 0;
+  start->col = col;
+  start->row = row;
+  start->mode = mode;
+  start->strength = 144 + cell(col, row).velocity * 7 / 8;
+  start->speed = speed;
+  start->phase = 0;
+  start->order = ++order;
+  start->looped = false;
+  start->dropped = false;
+
+  touchAnimationsActive = true;
+  // the rest follows with the next picture, so that starting a note takes no longer
+  if (mode != playedOrbits) {
+    showTouchAnimationCell(col, row, Split[getSplitOf(col)].colorPlayed, start->strength);
+  }
+}
+
+void slideTouchAnimation(byte fromCol, byte toCol, byte row) {
+  TouchAnimation* from = findTouchAnimation(fromCol, row);
+  if (!from || !isFollowingTouchAnimation(from->mode)) return;
+  if (from->mode == playedTrail) {
+    if (Split[getSplitOf(toCol)].playedTouchMode != playedTrail) return;
+    byte strength = from->strength;
+    startTouchAnimation(toCol, row, from->speed);
+    findTouchAnimation(toCol, row)->strength = strength;
+    return;
+  }
+  TouchAnimation* there = findTouchAnimation(toCol, row);
+  if (there) there->strength = 0;
+  from->col = toCol;
+  showTouchAnimationCell(toCol, row, Split[getSplitOf(toCol)].colorPlayed, from->strength);
+}
+
+// white over what the cell shows without the animation, of which little is left in strong light
+void showTouchAnimationLight(byte col, byte row, byte light) {
+  uint16_t note = (getCombinedLedData(col, row, LED_LAYER_TOUCHANIM) & LED_CELL_COLOR_MASK) >> LED_CELL_COLOR_SHIFT;
+  int amount = note != 0 ? 255 - (255 - light) * (255 - light) / 255 : light;
+  uint16_t white = mixRgb(0x000, paletteColorToRgb[COLOR_WHITE], 192);
+  setLedRgb(col, row, mixRgb(note, white, amount), cellOn, LED_LAYER_TOUCHANIM);
+}
+
+// however dim, it hides the light of a note: a shape with gaps in it isn't recognizable
+void showTouchAnimationCell(byte col, byte row, byte color, byte strength) {
+  uint16_t rgb = mixRgb(0x000, paletteColorToRgb[color], strength);
+  setLedRgb(col, row, rgb, strength != 0 ? cellOn : cellOff, LED_LAYER_TOUCHANIM);
+}
+
+void plotTouchAnimation(TouchAnimationPicture& picture, int col, int row, byte strength) {
+  if (col < 1 || col >= NUMCOLS || row < 0 || row >= NUMROWS) return;
+  if (picture.current == TOUCH_ANIMATION_LIGHT && picture.color[col][row] == TOUCH_ANIMATION_LIGHT) {
+    picture.strength[col][row] = min(picture.strength[col][row] + strength, 255);
+  }
+  else if (strength > picture.strength[col][row]) {
+    picture.strength[col][row] = strength;
+    picture.color[col][row] = picture.current;
+  }
+}
+
+// each of the four cells around the touch that are this far away
+void plotTouchAnimationMirrored(TouchAnimationPicture& picture, TouchAnimation& a, int right, int up,
+                                byte strength) {
+  // each only once, as light adds up
+  plotTouchAnimation(picture, a.col + right, a.row + up, strength);
+  if (right != 0) plotTouchAnimation(picture, a.col - right, a.row + up, strength);
+  if (up != 0) plotTouchAnimation(picture, a.col + right, a.row - up, strength);
+  if (right != 0 && up != 0) plotTouchAnimation(picture, a.col - right, a.row - up, strength);
+}
+
+// cells that are only partly on the circle are dimmer. It doesn't grow in smaller steps than a cell,
+// since in between it covers two rings of cells or hardly any.
+void plotTouchAnimationCircle(TouchAnimationPicture& picture, TouchAnimation& a, int ring, byte strength) {
+  // the distance from the center of a quarter circle, in 256ths of a cell
+  static const unsigned short distances[6][6] = {
+    {0, 256, 512, 768, 1024, 1280},
+    {256, 362, 572, 810, 1056, 1305},
+    {512, 572, 724, 923, 1145, 1379},
+    {768, 810, 923, 1086, 1280, 1493},
+    {1024, 1056, 1145, 1280, 1448, 1639},
+    {1280, 1305, 1379, 1493, 1639, 1810}
+  };
+  int width = 120 + 26 * ring;
+  for (int right = 0; right < 6; ++right) {
+    for (int up = 0; up < 6; ++up) {
+      int closeness = max(width - abs(distances[right][up] - ring * 256), 0) * 256 / width;
+      // squared, since half as much light still looks almost as bright
+      int seen = strength * min(closeness * closeness * 3 / 512, 256) / 256;
+      if (seen >= TOUCH_ANIMATION_DIMMEST) plotTouchAnimationMirrored(picture, a, right, up, seen);
+    }
+  }
+}
+
+void plotTouchAnimationRing(TouchAnimationPicture& picture, TouchAnimation& a, int ring, byte strength) {
+  switch (a.mode) {
+    case playedSparkles: {
+      // others a few times in each step
+      byte number = animationCellNumber(a.order + ring * 7, a.phase >> 6);
+      int side = 2 * ring + 1;
+      // kept on the surface, so that some are always seen near an edge
+      int above = constrain(a.col - ring + number % side, 1, NUMCOLS - 1);
+      int below = constrain(a.col - ring + (number >> 2) % side, 1, NUMCOLS - 1);
+      int right = constrain(a.row - ring + (number >> 3) % side, 0, NUMROWS - 1);
+      int left = constrain(a.row - ring + (number >> 4) % side, 0, NUMROWS - 1);
+      plotTouchAnimation(picture, above, a.row + ring, strength);
+      plotTouchAnimation(picture, below, a.row - ring, strength);
+      plotTouchAnimation(picture, a.col + ring, right, strength);
+      plotTouchAnimation(picture, a.col - ring, left, strength);
+      break;
+    }
+    case playedSquares:
+      for (int i = 0; i <= ring; ++i) {
+        plotTouchAnimationMirrored(picture, a, i, ring, strength);
+        plotTouchAnimationMirrored(picture, a, ring, i, strength);
+      }
+      break;
+    case playedCircles:
+      plotTouchAnimationCircle(picture, a, ring, strength);
+      break;
+    case playedDiamonds:
+      for (int i = 0; i <= ring; ++i) {
+        plotTouchAnimationMirrored(picture, a, i, ring - i, strength);
+      }
+      break;
+    case playedBlinds:
+      for (byte c = 1; c < NUMCOLS; ++c) {
+        byte seen = max(strength * max(16 - abs(c - a.col), 4) / 16, TOUCH_ANIMATION_DIMMEST);
+        plotTouchAnimation(picture, c, a.row + ring, seen);
+        plotTouchAnimation(picture, c, a.row - ring, seen);
+      }
+      break;
+    case playedCurtains:
+      for (byte r = 0; r < NUMROWS; ++r) {
+        byte seen = max(strength * max(8 - abs(r - a.row), 2) / 8, TOUCH_ANIMATION_DIMMEST);
+        plotTouchAnimation(picture, a.col + ring, r, seen);
+        plotTouchAnimation(picture, a.col - ring, r, seen);
+      }
+      break;
+    case playedCrosses:
+    case playedTargets:
+      plotTouchAnimationMirrored(picture, a, ring, 0, strength);
+      plotTouchAnimationMirrored(picture, a, 0, ring, strength);
+      break;
+    case playedStars:
+      if (ring % 2 == 1) {
+        plotTouchAnimationMirrored(picture, a, ring, 0, strength);
+        plotTouchAnimationMirrored(picture, a, 0, ring, strength);
+      }
+      else {
+        plotTouchAnimationMirrored(picture, a, ring / 2, ring / 2, strength);
+      }
+      break;
+    case playedUp:
+      plotTouchAnimation(picture, a.col, a.row + ring, strength);
+      break;
+    case playedDown:
+      plotTouchAnimation(picture, a.col, a.row - ring, strength);
+      break;
+    case playedLeft:
+      plotTouchAnimation(picture, a.col - ring, a.row, strength);
+      break;
+    case playedRight:
+      plotTouchAnimation(picture, a.col + ring, a.row, strength);
+      break;
+    case playedOrbits: {
+      static const signed char around[4][2] = {{-1, 1}, {0, 1}, {1, 1}, {1, 0}};
+      const signed char* at = around[ring % 4];
+      plotTouchAnimation(picture, a.col + at[0], a.row + at[1], strength);
+      plotTouchAnimation(picture, a.col - at[0], a.row - at[1], strength);
+      break;
+    }
+  }
+}
+
+// one ring for each note, that goes further for a harder one, around a cell that's lit while it's held
+void advanceTouchAnimationRipple(TouchAnimationPicture& picture, TouchAnimation& a, int elapsed, boolean held) {
+  int reach = 3 + (a.strength - 144) / 37;
+  int ring = a.phase / TOUCH_ANIMATION_STEP;
+  if (ring >= reach && !held) {
+    a.strength = 0;
+    return;
+  }
+  if (held || ring == 0) plotTouchAnimation(picture, a.col, a.row, a.strength);
+  if (ring > 0 && ring < reach) plotTouchAnimationCircle(picture, a, ring, a.strength * (reach - ring) / reach);
+  a.phase = min(a.phase + elapsed * TOUCH_ANIMATION_STEP / a.speed, reach * TOUCH_ANIMATION_STEP);
+}
+
+// the cell itself and for a glow those next to it, which fade away once it's let go
+void advanceTouchAnimationFade(TouchAnimationPicture& picture, TouchAnimation& a, int elapsed, boolean held) {
+  int duration = a.mode == playedTrail ? 900 : 400;
+  a.phase = held ? 0 : a.phase + elapsed;
+  int left = max(duration - a.phase, 0) * 256 / duration;
+  // squared, since half as much light still looks almost as bright
+  int fade = left * left / 256;
+  int strength = a.strength * fade / 256;
+  // well below that of the finger's cell
+  if (a.mode == playedTrail && !held) strength = strength * 5 / 8;
+  if (strength < TOUCH_ANIMATION_DIMMEST) {
+    a.strength = 0;
+    return;
+  }
+
+  plotTouchAnimation(picture, a.col, a.row, strength);
+  if (a.mode != playedGlow) return;
+  int reach = a.speed * a.speed / 256;
+  for (int away = 1; away <= 2; ++away) {
+    int closeness = max(256 - away * 65536 / reach, 0);
+    // by the pressure alone, so that a note that started softly gets there too, and well below
+    // the cell itself, as bright they'd make it look thick
+    int seen = fade * closeness / 256 * closeness * 3 / (256 * 5);
+    if (seen < TOUCH_ANIMATION_DIMMEST) continue;
+    if (away == 1) {
+      plotTouchAnimationMirrored(picture, a, 1, 0, seen);
+      plotTouchAnimationMirrored(picture, a, 0, 1, seen);
+    }
+    else plotTouchAnimationMirrored(picture, a, 1, 1, seen);
+  }
+}
+
+// dimmer further away, down to about half
+byte calcTouchAnimationStrength(TouchAnimation& a, int ring, int steps) {
+  if (a.mode == playedOrbits) return a.strength;
+  return max(a.strength - a.strength * ring / (steps * 2), TOUCH_ANIMATION_DIMMEST);
+}
+
+// moves an animation on and draws it, or frees it when it's over
+void advanceTouchAnimation(TouchAnimationPicture& picture, TouchAnimation& a, int elapsed,
+                           unsigned long nowMillis) {
+  int steps = countTouchAnimationSteps(a);
+  int cycle = steps * TOUCH_ANIMATION_STEP;
+  boolean held = isTouchAnimationHeld(a);
+
+  // if the cell is still touched without a pending release and at least 100ms have passed since
+  // the initial touch, update the speed of the animation based on the current pressure, but apply
+  // it with a slew rate
+  TouchInfo* c = &cell(a.col, a.row);
+  if (held && c->pendingReleaseCount == 0 && calcTimeDelta(nowMillis, c->lastTouch) > 100) {
+    a.speed -= a.speed/3;
+    a.speed += calcTouchAnimationSpeed(a.mode, scale1016to127(c->pressureZ, true))/3;
+  }
+
+  picture.current = Split[getSplitOf(a.col)].colorPlayed;
+  if (isFollowingTouchAnimation(a.mode)) {
+    boolean off = picture.current == COLOR_OFF;
+    picture.current = TOUCH_ANIMATION_LIGHT;
+    if (off) a.strength = 0;
+    else if (a.mode == playedRipple) advanceTouchAnimationRipple(picture, a, elapsed, held);
+    else advanceTouchAnimationFade(picture, a, elapsed, held);
+    return;
+  }
+
+  a.phase += elapsed * TOUCH_ANIMATION_STEP / a.speed;
+  if (a.phase >= cycle && held) {
+    a.phase %= cycle;
+    a.looped = true;
+  }
+  if (a.dropped) {
+    a.strength = a.strength * 2 / 3;
+  }
+  boolean trail = leavesTouchAnimationTrail(a.mode);
+  if (a.strength < TOUCH_ANIMATION_DIMMEST || a.phase >= cycle + TOUCH_ANIMATION_STEP || picture.current == COLOR_OFF) {
+    a.strength = 0;
+    return;
+  }
+
+  int ring = a.phase / TOUCH_ANIMATION_STEP;
+  // the step before fades while the next one is lit
+  if (trail && (ring > 0 || a.looped)) {
+    int fading = ring > 0 ? ring - 1 : steps - 1;
+    int left = TOUCH_ANIMATION_STEP - a.phase % TOUCH_ANIMATION_STEP;
+    int strength = calcTouchAnimationStrength(a, fading, steps) * left / (TOUCH_ANIMATION_STEP * 2);
+    if (strength >= TOUCH_ANIMATION_DIMMEST) plotTouchAnimationRing(picture, a, fading, strength);
+  }
+  if (ring >= steps) return;
+  // a beam is lit up to its end and shrinks towards it
+  int last = isBeamTouchAnimation(a.mode) ? steps - 1 : ring;
+  for (; ring <= last; ++ring) {
+    plotTouchAnimationRing(picture, a, ring, calcTouchAnimationStrength(a, ring, steps));
   }
 }
 
 void performAdvanceTouchAnimations(unsigned long nowMillis) {
-  if ((Split[LEFT].playedTouchMode == playedCell || Split[LEFT].playedTouchMode == playedSame) &&
-      (Split[RIGHT].playedTouchMode == playedCell || Split[RIGHT].playedTouchMode == playedSame)) return;
+  // not while the display is painted, which can come with a change to another one
+  if (!touchAnimationsActive || bufferedLeds == 1) return;
 
-  bool buffer_started = false;
+  int elapsed = min(calcTimeDelta(nowMillis, prevTouchAnimTimerCount), 100);
 
-  for (byte row = 0; row < NUMROWS; ++row) {
-    int32_t colsInRowAnimated = colsInRowsAnimated[row];
-    while (colsInRowAnimated) {
-      byte col = 31 - __builtin_clz(colsInRowAnimated);
-
-      if (!buffer_started) {
-        startBufferedLeds();
-        buffer_started = true;
-      }
-
-      // clear the animation of the touch in its last state
-      drawTouchedAnimation(col, row, cellOff, touchAnimationLastState[col][row]);
-
-      colsInRowAnimated &= ~(1 << col);
+  TouchAnimationPicture picture;
+  memset(&picture, 0, sizeof(picture));
+  touchAnimationsActive = false;
+  for (byte i = 0; i < MAX_TOUCH_ANIMATIONS; ++i) {
+    TouchAnimation& a = touchAnimations[i];
+    if (a.strength == 0) continue;
+    advanceTouchAnimation(picture, a, elapsed, nowMillis);
+    touchAnimationsActive |= a.strength != 0;
+  }
+  // the light of others doesn't cover the cells under the fingers
+  for (byte i = 0; i < MAX_TOUCH_ANIMATIONS; ++i) {
+    TouchAnimation& a = touchAnimations[i];
+    if (a.strength != 0 && isFollowingTouchAnimation(a.mode) && isTouchAnimationHeld(a)) {
+      picture.strength[a.col][a.row] = a.strength;
+      picture.color[a.col][a.row] = Split[getSplitOf(a.col)].colorPlayed;
     }
   }
 
-  if (buffer_started) {
+  for (byte col = 1; col < NUMCOLS; ++col) {
     for (byte row = 0; row < NUMROWS; ++row) {
-      int32_t colsInRowAnimated = colsInRowsAnimated[row];
-      while (colsInRowAnimated) {
-        byte col = 31 - __builtin_clz(colsInRowAnimated);
-
-        signed char state = touchAnimationLastState[col][row];
-        unsigned long speed = touchAnimationSpeed[col][row];
-
-        // if the cell is still touched without a pending release and at least 100ms have passed since
-        // the initial touch, update the speed of the animation based on the current pressure, but apply
-        // it with a slew rate
-        TouchInfo* c = &cell(col, row);
-        if (c->touched == touchedCell && c->pendingReleaseCount == 0 && calcTimeDelta(nowMillis, c->lastTouch) > 100) {
-          speed -= speed/3;
-          speed += calcTouchAnimationSpeed(Split[getSplitOf(col)].playedTouchMode, scale1016to127(c->pressureZ, true))/3;
-          touchAnimationSpeed[col][row] = speed;
-        }
-
-        // if we exceed the time delay between each animation step, increase the state counter
-        // and reset the delay
-        if (calcTimeDelta(nowMillis, touchAnimationLastMoment[col][row]) >= speed) {
-          state += 1;
-          touchAnimationLastMoment[col][row] = nowMillis;
-        }
-
-        // draw the animation of the touch in its last state
-        drawTouchedAnimation(col, row, cellOn, state);
-      
-        colsInRowAnimated &= ~(1 << col);
+      byte strength = picture.strength[col][row];
+      if (strength != 0 && picture.color[col][row] == TOUCH_ANIMATION_LIGHT) {
+        showTouchAnimationLight(col, row, strength);
+      }
+      else if (strength != 0 || ledBuffered(LED_LAYER_TOUCHANIM, col, row) != 0) {
+        showTouchAnimationCell(col, row, picture.color[col][row], strength);
       }
     }
-
-    finishBufferedLeds();
   }
 }

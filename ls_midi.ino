@@ -1001,7 +1001,7 @@ void receivedNrpn(int parameter, int value, int channel) {
       break;
     // Split Touch Animation
     case 61:
-      if (inRange(value, 0, 14)) {
+      if (inRange(value, 0, 18)) {
         Split[split].playedTouchMode = value;
       }
       break;

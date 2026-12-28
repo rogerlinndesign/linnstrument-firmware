@@ -1996,7 +1996,7 @@ void handleLoudnessSourceRelease() {
 }
 
 void handlePlayedTouchModeNewTouch() {
-  handleNumericDataNewTouchCol(Split[Global.currentPerSplit].playedTouchMode, playedCell, playedOrbits, false);
+  handleNumericDataNewTouchCol(Split[Global.currentPerSplit].playedTouchMode, playedCell, playedRipple, false);
 }
 
 void handlePlayedTouchModeRelease() {

@@ -1415,7 +1415,7 @@ limitations under the License.
         "name": "Touch Animation",
         "kind": "enum",
         "min": 0,
-        "max": 14,
+        "max": 18,
         "options": [
           {
             "value": 0,
@@ -1476,6 +1476,22 @@ limitations under the License.
           {
             "value": 14,
             "label": "Right"
+          },
+          {
+            "value": 15,
+            "label": "Orbits"
+          },
+          {
+            "value": 16,
+            "label": "Trail"
+          },
+          {
+            "value": 17,
+            "label": "Glow"
+          },
+          {
+            "value": 18,
+            "label": "Ripple"
           }
         ],
         "description": "Split Left Touch Animation, see the touch animation values below"
@@ -2937,7 +2953,7 @@ limitations under the License.
         "name": "Touch Animation",
         "kind": "enum",
         "min": 0,
-        "max": 14,
+        "max": 18,
         "options": [
           {
             "value": 0,
@@ -2998,6 +3014,22 @@ limitations under the License.
           {
             "value": 14,
             "label": "Right"
+          },
+          {
+            "value": 15,
+            "label": "Orbits"
+          },
+          {
+            "value": 16,
+            "label": "Trail"
+          },
+          {
+            "value": 17,
+            "label": "Glow"
+          },
+          {
+            "value": 18,
+            "label": "Ripple"
           }
         ],
         "description": "Split Right Touch Animation, see the touch animation values below"
@@ -5062,6 +5094,18 @@ limitations under the License.
         {
           "value": 15,
           "label": "Orbits"
+        },
+        {
+          "value": 16,
+          "label": "Trail"
+        },
+        {
+          "value": 17,
+          "label": "Glow"
+        },
+        {
+          "value": 18,
+          "label": "Ripple"
         }
       ]
     }

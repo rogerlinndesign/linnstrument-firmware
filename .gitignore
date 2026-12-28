@@ -9,3 +9,4 @@ stino.settings
 /linnstrument-linux-*
 /linnstrument-windows.exe
 linnstrument-backup-*.json
+__pycache__/

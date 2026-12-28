@@ -413,11 +413,12 @@ void handleSlideTransferCandidate(byte siblingCol) {
       midiSendNoteOffWithVelocity(LEFT, siblingCol, sensorCol, sensorCell->channel);
     }
     else {
-      if (Split[sensorSplit].colorPlayed && Split[sensorSplit].playedTouchMode == playedCell) {
+      if (Split[sensorSplit].colorPlayed && Split[sensorSplit].playedTouchMode != playedSame) {
         setLed(siblingCol, sensorRow, COLOR_OFF, cellOff, LED_LAYER_PLAYED);
-        if (cell(sensorCol, sensorRow).hasNote()) {
+        if (Split[sensorSplit].playedTouchMode == playedCell && cell(sensorCol, sensorRow).hasNote()) {
           setLed(sensorCol, sensorRow, Split[sensorSplit].colorPlayed, cellOn, LED_LAYER_PLAYED);
         }
+        slideTouchAnimation(siblingCol, sensorCol, sensorRow);
       }
     }
 
@@ -1835,11 +1836,12 @@ void handleTouchRelease() {
 
     // unhighlight the touch animation if this is activated
     if (Split[sensorSplit].colorPlayed) {
-      if (Split[sensorSplit].playedTouchMode == playedCell) {
+      // also for an animation, since the note can have started before that was chosen
+      if (Split[sensorSplit].playedTouchMode != playedSame) {
         setLed(sensorCol, sensorRow, COLOR_OFF, cellOff, LED_LAYER_PLAYED);
       }
       // if no notes are active anymore, reset the highlighted cells
-      else if (Split[sensorSplit].playedTouchMode == playedSame) {
+      else {
         // calculate the difference between the transpose when the note was turned on and the transpose
         // that is currently in use on the split, since the octave and pitch can change on the fly, while
         // playing, hence changing the position of notes on the surface

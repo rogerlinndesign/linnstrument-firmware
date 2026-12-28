@@ -569,7 +569,32 @@ enum PlayedTouchMode {
   playedDown,
   playedLeft,
   playedRight,
-  playedOrbits
+  playedOrbits,
+  playedTrail,
+  playedGlow,
+  playedRipple
+};
+
+#define MAX_TOUCH_ANIMATIONS 16
+
+// an animation around a touch, a strength of 0 is a free one
+struct TouchAnimation {
+  byte col;
+  byte row;
+  byte mode;                              // see PlayedTouchMode values
+  byte strength;                          // from the velocity
+  short speed;                            // milliseconds for each step, or how far a glow reaches in 256ths of a cell
+  unsigned short order;                   // which one started first
+  int phase;                              // in 256ths of a step, or milliseconds since a trail or glow was let go
+  boolean looped;
+  boolean dropped;                        // fades out to make place for another one
+};
+
+// the strongest animation of each cell and its color, or the light that several add up to
+struct TouchAnimationPicture {
+  byte strength[MAXCOLS][MAXROWS];
+  byte color[MAXCOLS][MAXROWS];
+  byte current;
 };
 
 enum LowRowMode {

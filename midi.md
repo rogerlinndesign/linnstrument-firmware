@@ -139,7 +139,7 @@ words, and the named values are written as `n: label` pairs in parentheses.
 | 58   | 0-1    | Split Left CC Value For Z in 14-bit
 | 59   | 0-127  | Split Left Initial Value For Relative Y
 | 60   | 0-1    | Split Left Channel Per Row MIDI Channel Order (0: Normal, 1: Reversed)
-| 61   | 0-14   | Split Left Touch Animation, see the touch animation values below
+| 61   | 0-18   | Split Left Touch Animation, see the touch animation values below
 | 62   | 1      | Split Left Sequencer Toggle Play
 | 63   | 1      | Split Left Sequencer Previous Pattern
 | 64   | 1      | Split Left Sequencer Next Pattern
@@ -207,7 +207,7 @@ words, and the named values are written as `n: label` pairs in parentheses.
 | 158  | 0-1    | Split Right CC Value For Z in 14-bit
 | 159  | 0-127  | Split Right Initial Value For Relative Y
 | 160  | 0-1    | Split Right Channel Per Row MIDI Channel Order (0: Normal, 1: Reversed)
-| 161  | 0-14   | Split Right Touch Animation, see the touch animation values below
+| 161  | 0-18   | Split Right Touch Animation, see the touch animation values below
 | 162  | 1      | Split Right Sequencer Toggle Play
 | 163  | 1      | Split Right Sequencer Previous Pattern
 | 164  | 1      | Split Right Sequencer Next Pattern
@@ -355,6 +355,9 @@ Touch Animation Values
 | 13    | Left
 | 14    | Right
 | 15    | Orbits
+| 16    | Trail
+| 17    | Glow
+| 18    | Ripple
 
 Switch Assignment Values
 ========================

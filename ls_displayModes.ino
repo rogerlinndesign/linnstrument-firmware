@@ -1150,6 +1150,15 @@ void paintPlayedTouchModeDisplay(byte side) {
     case playedOrbits:
       adaptfont_draw_string(0, 0, "ORB", Split[side].colorMain, true);
       break;
+    case playedTrail:
+      adaptfont_draw_string(0, 0, "TRAI", Split[side].colorMain, true);
+      break;
+    case playedGlow:
+      adaptfont_draw_string(0, 0, LINNMODEL == 200 ? "GLOW" : "GLO", Split[side].colorMain, true);
+      break;
+    case playedRipple:
+      adaptfont_draw_string(0, 0, "RIPP", Split[side].colorMain, true);
+      break;
   }
   paintShowSplitSelection(side);
 }

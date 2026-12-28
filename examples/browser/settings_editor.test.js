@@ -29,7 +29,7 @@ test("the generated table holds every NRPN of midi.md but the query itself", () 
   assert.equal(table.parameters.filter((p) => p.group === "Split Right").length, 68);
   assert.equal(table.tables.color.length, 18);
   assert.equal(table.tables.switchAssignment.length, 20);
-  assert.equal(table.tables.touchAnimation.length, 16);
+  assert.equal(table.tables.touchAnimation.length, 19);
 });
 
 test("enumerations, toggles, numbers, actions and read-only parameters are told apart", () => {
@@ -58,7 +58,7 @@ test("the value tables feed the color, animation and switch parameters within th
   assert.deepEqual(by[30].options.map((o) => o.value), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
   assert.equal(by[32].options.length, 18);
   assert.equal(by[32].options[0].label, "as set in Note Lights settings");
-  assert.deepEqual([0, 1, 14].map((n) => by[61].options[n].label), ["Cell", "Same", "Right"]);
+  assert.deepEqual([0, 1, 18].map((n) => by[61].options[n].label), ["Cell", "Same", "Ripple"]);
   assert.equal(by[228].options[17].label, "Sequencer Mute");
   assert.equal(by[228].max, 19);
   assert.equal(by[228].options[19].label, "Transpose Up");
