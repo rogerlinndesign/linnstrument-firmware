@@ -55,7 +55,8 @@ public:
   // a timer tick: a repaint where that changed, and where that was, empty for nowhere
   juce::RectangleList<int> repaintIfChanged();
   // where the surface changed between two of those states: the columns of pads with a light or a
-  // touch that changed, the switches with a light or a label that did, or everything for anything else
+  // touch that changed and those a fingertip reaches into, each whole, the switches with a light or a
+  // label that did, or everything for anything else
   juce::RectangleList<int> changedArea(const std::vector<uint32_t>& before, const std::vector<uint32_t>& now) const;
   bool darkMaterial() const { return dark; }
   // the headings the front panel prints, not the names of single cells under them: the per-split

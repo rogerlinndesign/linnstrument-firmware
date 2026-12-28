@@ -698,13 +698,36 @@ juce::RectangleList<int> Surface::changedArea(const std::vector<uint32_t>& befor
     area.add(getLocalBounds());
     return area;
   }
-  // the focus ring reaches past its pad, and a fingertip at its pad's edge as far as its widest
-  float ring = 3.0f;
-  auto reach = [this, ring](int col, int row) { return juce::jmax(ring, padBounds(col, row).getWidth() * 0.27f); };
+  // the focus ring reaches past its pad, anything else stays short of the pads beside it
+  float ring = showsFocusRing() ? 3.0f : juce::jlimit(0.0f, 3.0f, gap - 1);
+  auto columnOf = [this](int col) {
+    juce::Rectangle<float> pads;
+    for (int r = 0; r < 8 && col >= 0 && col < columns; ++r)
+      if (!outOfSight(col, r)) pads = pads.getUnion(padBounds(col, r));
+    return pads;
+  };
+  // a touch's fingertip, which can reach past its pad
+  auto tip = [this](int col, int row, uint32_t touch) {
+    auto pad = padBounds(col, row);
+    if (touch == 0 || pad.isEmpty()) return juce::Rectangle<float>();
+    float r = padSize * (0.11f + 0.16f * (float) (touch >> 20 & 1023) / 1023.0f) + 1;
+    return juce::Rectangle<float>(2 * r, 2 * r).withCentre({ pad.getX() + pad.getWidth() * (float) (touch & 1023) / 1023.0f,
+                                                             pad.getBottom() - pad.getHeight() * (float) (touch >> 10 & 1023) / 1023.0f });
+  };
   auto switchArea = [this](int row) {
     juce::Rectangle<float> label, sw;
     controlSlot(row, label, sw);
     return padBounds(0, row).getUnion(label).getUnion(sw);
+  };
+  // with the pads and the switches it reaches into beside a column whole or not at all: it may be
+  // painted only once the lights have moved on, and part of a pad would then show another light than
+  // the rest
+  auto addWhole = [&](juce::Rectangle<float> reached, int col) {
+    area.add(reached.getSmallestIntegerContainer());
+    for (int beside : { col - 1, col + 1 })
+      if (auto pads = columnOf(beside); reached.intersects(pads)) area.add(pads.expanded(ring).getSmallestIntegerContainer());
+    for (int r = 0; r < 8 && col == 0; ++r)
+      if (reached.intersects(padBounds(0, r))) area.add(padBounds(0, r).expanded(ring).getSmallestIntegerContainer());
   };
   for (int col = 0; col < columns; ++col)
     for (int row = 0; row < 8; ++row) {
@@ -712,15 +735,15 @@ juce::RectangleList<int> Surface::changedArea(const std::vector<uint32_t>& befor
       if (now[at] == before[at] && now[at + 1] == before[at + 1]) continue;
       juce::Rectangle<float> changed;
       if (col == 0) changed = switchArea(row);
-      else
-        for (int r = 0; r < 8; ++r)
-          if (!outOfSight(col, r)) changed = changed.getUnion(padBounds(col, r));
+      else changed = columnOf(col);
       if (changed.isEmpty()) continue;
-      area.add(changed.expanded(now[at + 1] != before[at + 1] ? reach(col, row) : ring).getSmallestIntegerContainer());
+      changed = changed.expanded(ring);
+      if (now[at + 1] != before[at + 1]) changed = changed.getUnion(tip(col, row, before[at + 1])).getUnion(tip(col, row, now[at + 1]));
+      addWhole(changed, col);
     }
   for (int row = 0; row < 8; ++row)
     if (now[first + cells + (size_t) row] != before[first + cells + (size_t) row])
-      area.add(switchArea(row).expanded(ring).getSmallestIntegerContainer());
+      addWhole(switchArea(row).expanded(ring), 0);
   return area;
 }
 

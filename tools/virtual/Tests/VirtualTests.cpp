@@ -3595,30 +3595,51 @@ void a_changed_light_repaints_only_its_column() {
   size_t first = before.size() - 2 * 8 * (size_t) columns - 8;
   auto at = [&](int col, int row) { return first + 2 * (size_t) (col * 8 + row); };
   auto covers = [](const juce::RectangleList<int>& area, juce::Rectangle<float> pad) { return area.containsRectangle(pad.getSmallestIntegerContainer()); };
-  // as far as a fingertip at a pad's edge reaches, and no further
-  float tip = l.surface.padBounds(1, 0).getWidth() * 0.27f;
-  auto touches = [tip](const juce::RectangleList<int>& area, juce::Rectangle<float> pad) { return area.intersectsRectangle(pad.reduced(tip + 2).getSmallestIntegerContainer()); };
-  // a light's own change only as far as the focus ring, its neighbours' edges left alone
-  auto grazes = [](const juce::RectangleList<int>& area, juce::Rectangle<float> pad) { return area.intersectsRectangle(pad.reduced(4).getSmallestIntegerContainer()); };
+  // no further than the gap to the pads beside it
+  auto touches = [](const juce::RectangleList<int>& area, juce::Rectangle<float> pad) { return area.intersectsRectangle(pad.reduced(1).getSmallestIntegerContainer()); };
   auto now = before;
   now[at(5, 2)] ^= 1;
   auto area = l.surface.changedArea(before, now);
   for (int row = 0; row < 8; ++row) CHECK(covers(area, l.surface.padBounds(5, row)));
-  CHECK(!grazes(area, l.surface.padBounds(4, 2)) && !grazes(area, l.surface.padBounds(6, 2)) && !grazes(area, l.surface.padBounds(0, 2)));
-  // a touch too
-  now = before;
-  now[at(7, 4) + 1] = 0x80000001u;
-  area = l.surface.changedArea(before, now);
-  CHECK(covers(area, l.surface.padBounds(7, 4).expanded(tip - 1)) && !touches(area, l.surface.padBounds(8, 4)));
-  // a switch's light, and its label
+  CHECK(!touches(area, l.surface.padBounds(4, 2)) && !touches(area, l.surface.padBounds(6, 2)) && !touches(area, l.surface.padBounds(0, 2)));
+  // a touch too, with the pads its fingertip reaches into whole, never cut, however small or large the
+  // pads are, where it is now and where it was
+  for (int width : { 400, 1000, 1777, 3000 }) {
+    l.surface.setBounds(0, 0, width, width * 2 / 5);
+    float reach = l.surface.padBounds(7, 4).getWidth() * 0.27f;
+    for (uint32_t x : { 0u, 512u, 1023u }) {
+      auto touched = before;
+      touched[at(7, 4) + 1] = 0x80000000u | 1023u << 20 | 512u << 10 | x;
+      for (bool lifted : { false, true }) {
+        area = lifted ? l.surface.changedArea(touched, before) : l.surface.changedArea(before, touched);
+        auto pad = l.surface.padBounds(7, 4);
+        CHECK(covers(area, pad.withSizeKeepingCentre(2 * reach, 2 * reach).withCentre({ pad.getX() + pad.getWidth() * (float) x / 1023, pad.getCentreY() }).reduced(1)));
+        for (int col = 5; col <= 9; ++col)
+          for (int row = 0; row < 8; ++row) {
+            bool shown = col == 7 || (col == 6 && x == 0) || (col == 8 && x == 1023);
+            CHECK(shown ? covers(area, l.surface.padBounds(col, row)) : !touches(area, l.surface.padBounds(col, row)));
+          }
+      }
+    }
+  }
+  l.surface.setBounds(0, 0, 1000, 400);
+  // a switch's light, and its label, whose print may reach into the first column of pads
+  auto wholeOrNot = [&](int col) {
+    int whole = 0, reached = 0;
+    for (int row = 0; row < 8; ++row) {
+      whole += covers(area, l.surface.padBounds(col, row));
+      reached += touches(area, l.surface.padBounds(col, row));
+    }
+    return whole == reached && (col > 0 ? whole == 0 || whole == 8 : whole < 3);
+  };
   now = before;
   now[at(0, 3)] ^= 1;
   area = l.surface.changedArea(before, now);
-  CHECK(covers(area, l.surface.padBounds(0, 3)) && !touches(area, l.surface.padBounds(0, 1)) && !touches(area, l.surface.padBounds(1, 3)));
+  CHECK(covers(area, l.surface.padBounds(0, 3)) && !touches(area, l.surface.padBounds(0, 1)) && wholeOrNot(0) && wholeOrNot(1) && !touches(area, l.surface.padBounds(2, 3)));
   now = before;
   now[now.size() - 8 + 6] ^= 1;
   area = l.surface.changedArea(before, now);
-  CHECK(covers(area, l.surface.padBounds(0, 6)) && !touches(area, l.surface.padBounds(0, 4)) && !touches(area, l.surface.padBounds(1, 6)));
+  CHECK(covers(area, l.surface.padBounds(0, 6)) && !touches(area, l.surface.padBounds(0, 4)) && wholeOrNot(0) && wholeOrNot(1) && !touches(area, l.surface.padBounds(2, 6)));
   // the screen, the whole surface
   now = before;
   now[1] ^= 1;
