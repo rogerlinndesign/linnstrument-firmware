@@ -145,8 +145,11 @@ protected:
   virtual void focusMoved(const Cell&) {}
   // a pad nothing would show a change of, which a change then leaves unrepainted
   virtual bool outOfSight(int col, int row) const { return hidden && hidden(col, row); }
-  // the light a pad or switch is painted with, the firmware's own unless a subclass keeps another
+  // the light a pad or switch is painted with, the firmware's own, as it was when a part was asked to
+  // be repainted, unless a subclass keeps another
   virtual firmware::Led ledShown(int col, int row) const;
+  // whether a light is lit now, a blinking one as it blinks
+  bool lightOn(const firmware::Led& led) const;
   // the label printed for a control switch, row 0 at the bottom
   static const char* controlLabel(int row);
   // what a control switch is labelled with now, its printed label unless a subclass names what
@@ -168,6 +171,14 @@ protected:
 private:
   void timerCallback() override;
   std::vector<uint32_t> lastShown;
+  // the lights and the touches at one moment
+  struct Moment;
+  Moment look() const;
+  std::vector<uint32_t> stateOf(const Moment& moment) const;
+  bool cutsPads(juce::Graphics& g) const;
+  // of the last timer tick, whose changes said what to repaint, and the one being painted, none for live
+  std::unique_ptr<Moment> kept;
+  const Moment* painted = nullptr;
   void toggleFocusedCell();
   void moveFocus(int dCol, int dRow);
   juce::Colour ledColour(int color) const { return ledColourFor(color); }

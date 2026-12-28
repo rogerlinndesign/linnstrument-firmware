@@ -3644,6 +3644,67 @@ void a_changed_light_repaints_only_its_column() {
   CHECK(waitFor([] { return engine().firmware().led(9, 1).color != 5; }));
 }
 
+// a column's repaint reaches into the pads beside it, whose lights and touches it leaves as they were
+// until they're repainted too, or a pad would show a strip of its new light
+void a_repaint_never_cuts_a_pad() {
+  Whole l;
+  const juce::MessageManagerLock held;
+  auto pad = l.surface.padBounds(9, 1).toNearestInt();
+  auto strip = pad.withWidth(pad.getWidth() / 4);
+  auto middle = [&l](juce::Rectangle<int> area) {
+    return l.surface.createComponentSnapshot(area, true, 1.0f).getPixelAt(area.getWidth() - 2, area.getHeight() / 2);
+  };
+  auto settle = [&l] { return waitFor([&l] { return l.surface.repaintIfChanged().isEmpty(); }); };
+  CHECK(settle());
+  auto unlit = middle(strip);
+  const uint8_t light[] = { 0xb0, 20, 9, 0xb0, 21, 1, 0xb0, 22, 5 };
+  engine().sendMidi(light, sizeof(light));
+  CHECK(waitFor([] { return engine().firmware().led(9, 1).color == 5; }));
+  CHECK(middle(strip) == unlit);
+  // all of the surface at once cuts nothing, and shows what's lit now
+  auto all = l.surface.createComponentSnapshot(l.surface.getLocalBounds(), true, 1.0f);
+  auto lit = all.getPixelAt(strip.getRight() - 2, strip.getCentreY());
+  CHECK(colourDistance(lit, unlit) > 20);
+  l.surface.repaintIfChanged();
+  CHECK(colourDistance(middle(strip), lit) < 3);
+  // a finger that comes down on it
+  CHECK(settle());
+  auto untouched = middle(strip);
+  engine().press(9, 1, 0.2f, 0.5f);
+  CHECK(waitFor([] { return engine().isTouched(9, 1); }));
+  CHECK(middle(strip) == untouched);
+  l.surface.repaintIfChanged();
+  CHECK(colourDistance(middle(strip), untouched) > 20);
+  engine().release(9, 1);
+  CHECK(waitFor([] { return !engine().isTouched(9, 1); }));
+  const uint8_t off[] = { 0xb0, 20, 9, 0xb0, 21, 1, 0xb0, 22, 0 };
+  engine().sendMidi(off, sizeof(off));
+  CHECK(waitFor([] { return engine().firmware().led(9, 1).color != 5; }));
+  // a CC fader that moves, and its colour
+  l.surface.setDarkMaterial(true);
+  auto& f = engine().firmware();
+  auto fader = [&f](int value) {
+    const uint8_t cc[] = { 0xb0, 2, (uint8_t) value };
+    engine().sendMidi(cc, sizeof(cc));
+    return waitFor([&f, value] { return f.ccFaders(0).values[1] == value; });
+  };
+  nrpn(engine(), 35, 2);
+  CHECK(waitFor([&f] { return f.ccFaders(0).shown; }) && fader(0) && settle());
+  auto low = middle(strip);
+  CHECK(fader(127) && middle(strip) == low);
+  l.surface.repaintIfChanged();
+  auto high = middle(strip);
+  CHECK(colourDistance(high, low) > 20);
+  int colour = f.nrpn(30), other = colour == 1 ? 5 : 1;
+  nrpn(engine(), 30, other);
+  CHECK(waitFor([&f, other] { return f.mainColor(0) == other; }) && middle(strip) == high);
+  l.surface.repaintIfChanged();
+  CHECK(colourDistance(middle(strip), high) > 20);
+  nrpn(engine(), 30, colour);
+  nrpn(engine(), 35, 0);
+  CHECK(waitFor([&f, colour] { return !f.ccFaders(0).shown && f.nrpn(30) == colour; }));
+}
+
 juce::MouseEvent mouseAt(Surface& surface, juce::Point<float> at) {
   auto mouse = juce::Desktop::getInstance().getMainMouseSource();
   return juce::MouseEvent(mouse, at, {}, juce::MouseInputSource::defaultPressure, 0, 0, 0, 0, &surface, &surface,
@@ -3897,6 +3958,7 @@ Suite surface("The surface", {
   { "the_window_keeps_its_model_and_headings_between_launches", the_window_keeps_its_model_and_headings_between_launches },
   { "an_idle_surface_isnt_repainted", an_idle_surface_isnt_repainted },
   { "a_changed_light_repaints_only_its_column", a_changed_light_repaints_only_its_column },
+  { "a_repaint_never_cuts_a_pad", a_repaint_never_cuts_a_pad },
   { "a_press_is_told_after_the_engine_has_it", a_press_is_told_after_the_engine_has_it },
   { "the_focus_ring_shows_only_while_the_keyboard_moves_it", the_focus_ring_shows_only_while_the_keyboard_moves_it },
 });

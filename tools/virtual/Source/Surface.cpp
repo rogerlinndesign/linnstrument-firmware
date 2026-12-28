@@ -121,6 +121,15 @@ float heightUnits() {
 
 }
 
+struct Surface::Moment {
+  int columns = 0, screen = 0;
+  int mainColor[2] = {};
+  firmware::Instance::Faders faders[2];
+  bool blink[firmware::focusPulse + 1] = {};
+  std::vector<firmware::Led> leds;
+  std::vector<std::optional<Engine::TouchView>> touches;
+};
+
 Surface::Surface(Engine& e) : engine(e) {
   setWantsKeyboardFocus(true);
   setTitle("Playing surface");
@@ -237,11 +246,32 @@ juce::Colour Surface::ledColourFor(int color) {
   return juce::Colours::transparentBlack;
 }
 
+// a repaint of a part cuts through the pads at its edge, so it draws the moment that asked for it: a
+// newer light would show in only a strip of its pad until the next one
 void Surface::paint(juce::Graphics& g) {
+  if (kept != nullptr && kept->columns == columns && cutsPads(g)) painted = kept.get();
   paintBehind(g);
   paintPads(g);
   paintInFront(g);
   paintFingertips(g);
+  painted = nullptr;
+}
+
+// whether it paints some of the pads or of the switches and not all of them whole, each apart as a
+// subclass may paint them apart
+bool Surface::cutsPads(juce::Graphics& g) const {
+  auto clip = g.getClipBounds().toFloat();
+  auto cuts = [&](int from, int to) {
+    bool some = false, all = true;
+    for (int col = from; col < to; ++col)
+      for (int row = 0; row < 8; ++row)
+        if (auto pad = padBounds(col, row); !pad.isEmpty()) {
+          some = some || clip.reduced(1).intersects(pad);
+          all = all && clip.contains(pad);
+        }
+    return some && !all;
+  };
+  return cuts(0, 1) || cuts(1, columns);
 }
 
 // each touch's fingertip, over everything drawn on the pads, within the dark face as the pads are
@@ -257,7 +287,13 @@ void Surface::paintFingertips(juce::Graphics& g) {
     for (int row = 0; row < 8; ++row) {
       auto pad = padBounds(col, row);
       Engine::TouchView touch;
-      if (pad.isEmpty() || (col > 0 && hidden && hidden(col, row)) || !engine.touchAt(col, row, touch)) continue;
+      if (pad.isEmpty() || (col > 0 && hidden && hidden(col, row))) continue;
+      if (painted != nullptr) {
+        auto& then = painted->touches[(size_t) (col * 8 + row)];
+        if (!then) continue;
+        touch = *then;
+      }
+      else if (!engine.touchAt(col, row, touch)) continue;
       float rounding = col == 0 ? switchCorner() : radius;
       g.setColour(juce::Colour(0x99000000));
       g.drawRoundedRectangle(pad.reduced(2.0f), rounding * 0.8f, 2.0f);
@@ -365,9 +401,16 @@ void Surface::paintHeadings(juce::Graphics& g) {
   }
 }
 
-// the printed labels grow with the pads, as on the instrument
-firmware::Led Surface::ledShown(int col, int row) const { return engine.firmware().led(col, row); }
+firmware::Led Surface::ledShown(int col, int row) const {
+  return painted != nullptr ? painted->leds[(size_t) (col * 8 + row)] : engine.firmware().led(col, row);
+}
 
+bool Surface::lightOn(const firmware::Led& led) const {
+  if (!ledLit(led)) return false;
+  return painted != nullptr ? led.display <= firmware::focusPulse && painted->blink[led.display] : engine.firmware().pulseOn(led.display);
+}
+
+// the printed labels grow with the pads, as on the instrument
 float Surface::switchLabelHeight() const {
   return juce::jlimit(7.0f, 13.0f, padSize * 0.27f);
 }
@@ -449,8 +492,8 @@ void Surface::paintPads(juce::Graphics& g) {
   float radius = padCorner();
   // in the dark material, CC faders lit as far as their values reach, the cell a value ends in partly
   firmware::Instance::Faders faders[2];
-  if (dark && engine.firmware().screen() == firmware::noScreen)
-    for (int split = 0; split < 2; ++split) faders[split] = engine.firmware().ccFaders(split);
+  if (dark && (painted != nullptr ? painted->screen : (int) engine.firmware().screen()) == firmware::noScreen)
+    for (int split = 0; split < 2; ++split) faders[split] = painted != nullptr ? painted->faders[split] : engine.firmware().ccFaders(split);
   auto faderOf = [&](int col, int row) {
     for (int split = 0; split < 2; ++split) {
       auto& f = faders[split];
@@ -474,14 +517,14 @@ void Surface::paintPads(juce::Graphics& g) {
       if (col > 0 && hidden && hidden(col, row)) continue;
       float rounding = col == 0 ? switchCorner() : radius;
       firmware::Led led = ledShown(col, row);
-      bool lit = ledLit(led) && engine.firmware().pulseOn(led.display);
+      bool lit = lightOn(led);
       float strength = ledStrength(led);
       juce::Colour colour = lit ? (led.mixed ? ledColourFor(led).withAlpha(strength) : ledColour(led.color)) : juce::Colours::transparentBlack;
       if (int split = col > 0 ? faderOf(col, row) : -1; split >= 0) {
         auto& f = faders[split];
         float level = (float) f.values[row] / 127.0f * (float) f.length;
         float part = juce::jlimit(0.0f, 1.0f, level - (float) (col - f.left) + 1);
-        colour = part > 0 ? ledColour(engine.firmware().mainColor(split)).withMultipliedAlpha(part) : juce::Colours::transparentBlack;
+        colour = part > 0 ? ledColour(painted != nullptr ? painted->mainColor[split] : engine.firmware().mainColor(split)).withMultipliedAlpha(part) : juce::Colours::transparentBlack;
       }
 
       if (dark) paintDarkPad(g, pad, rounding, colour);
@@ -546,7 +589,7 @@ void Surface::paintPads(juce::Graphics& g) {
     // on the dark material light on an unlit switch, dark on its light
     if (dark && onSwitches) {
       auto led = ledShown(0, row);
-      bool on = ledLit(led) && engine.firmware().pulseOn(led.display);
+      bool on = lightOn(led);
       ink = on ? switchInk() : juce::Colour(0xffe6e5e1);
     }
     g.setColour(ink);
@@ -598,26 +641,47 @@ juce::Rectangle<float> Surface::nameplateArea() const {
   return brand.withSizeKeepingCentre((float) plate.getHeight() * scale, (float) plate.getWidth() * scale);
 }
 
-std::vector<uint32_t> Surface::shownState() const {
+Surface::Moment Surface::look() const {
   auto& f = engine.firmware();
+  Moment now;
+  now.columns = columns;
+  now.screen = (int) f.screen();
+  for (int split = 0; split < 2; ++split) {
+    now.mainColor[split] = f.mainColor(split);
+    now.faders[split] = f.ccFaders(split);
+  }
+  for (int display = 0; display <= firmware::focusPulse; ++display) now.blink[display] = f.pulseOn(display);
+  now.leds.reserve(8 * (size_t) columns);
+  now.touches.reserve(8 * (size_t) columns);
+  for (int col = 0; col < columns; ++col)
+    for (int row = 0; row < 8; ++row) {
+      now.leds.push_back(f.led(col, row));
+      Engine::TouchView touch;
+      now.touches.push_back(engine.touchAt(col, row, touch) ? std::make_optional(touch) : std::nullopt);
+    }
+  return now;
+}
+
+std::vector<uint32_t> Surface::shownState() const { return stateOf(look()); }
+
+std::vector<uint32_t> Surface::stateOf(const Moment& moment) const {
   std::vector<uint32_t> state;
   state.reserve(2 * 8 * (size_t) columns + 64);
   state.push_back((uint32_t) columns);
-  state.push_back((uint32_t) f.screen());
+  state.push_back((uint32_t) moment.screen);
   for (int split = 0; split < 2; ++split) {
-    state.push_back((uint32_t) f.mainColor(split));
-    auto faders = f.ccFaders(split);
+    state.push_back((uint32_t) moment.mainColor[split]);
+    auto& faders = moment.faders[split];
     state.push_back((uint32_t) (faders.shown ? 1 : 0) | (uint32_t) (faders.left << 8) | (uint32_t) (faders.length << 16));
     for (int value : faders.values) state.push_back((uint32_t) value);
   }
   for (int col = 0; col < columns; ++col) {
     for (int row = 0; row < 8; ++row) {
-      auto led = f.led(col, row);
-      bool lit = ledLit(led) && f.pulseOn(led.display);
+      auto& led = moment.leds[(size_t) (col * 8 + row)];
+      bool lit = ledLit(led) && led.display <= firmware::focusPulse && moment.blink[led.display];
       state.push_back((uint32_t) led.color | (uint32_t) (lit ? 0x100 : 0) | (uint32_t) led.rgb << 16);
-      Engine::TouchView touch;
-      if (engine.touchAt(col, row, touch))
-        state.push_back(0x80000000u | (uint32_t) (touch.xFraction * 1023) | (uint32_t) (touch.yFraction * 1023) << 10 | (uint32_t) (touch.pressure * 1023) << 20);
+      if (auto& touch = moment.touches[(size_t) (col * 8 + row)])
+        state.push_back(0x80000000u | (uint32_t) (touch->xFraction * 1023) | (uint32_t) (touch->yFraction * 1023) << 10 | (uint32_t) (touch->pressure * 1023) << 20);
       else state.push_back(0);
     }
   }
@@ -661,7 +725,8 @@ juce::RectangleList<int> Surface::changedArea(const std::vector<uint32_t>& befor
 }
 
 juce::RectangleList<int> Surface::repaintIfChanged() {
-  auto state = shownState();
+  kept = std::make_unique<Moment>(look());
+  auto state = stateOf(*kept);
   auto area = changedArea(lastShown, state);
   for (auto& r : area) repaint(r);
   lastShown = std::move(state);
