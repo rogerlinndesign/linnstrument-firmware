@@ -1321,29 +1321,44 @@ void a_mixed_light_is_drawn_as_bright_as_it_is() {
   CHECK(waitFor([&f] { return !f.led(5, 2).mixed; }));
 }
 
+firmware::Led mixedLed(int rgb) { return { 1, firmware::on, (uint16_t) rgb, true }; }
+
+float colourDistance(juce::Colour a, juce::Colour b) {
+  return std::hypot((float) a.getRed() - b.getRed(), (float) a.getGreen() - b.getGreen(), (float) a.getBlue() - b.getBlue());
+}
+
 // a dimmer shade of a palette color, as the end of a fader is, keeps the color it has at full
 void a_dimmed_palette_color_keeps_its_color() {
-  auto& f = engine().firmware();
-  auto shown = [&](int rgb) {
-    const uint8_t cursor[] = { 0xb0, 20, 5, 0xb0, 21, 2 };
-    engine().sendMidi(cursor, sizeof(cursor));
-    nrpn(engine(), 288, rgb);
-    CHECK(waitFor([&] { return f.led(5, 2).display != 0 && f.led(5, 2).rgb == rgb; }));
-    return f.led(5, 2);
-  };
   struct Shade { int rgb, color; };
-  for (auto shade : { Shade { 0x080, 3 }, Shade { 0x010, 3 }, Shade { 0x840, 9 }, Shade { 0x4a7, 17 } }) {
-    auto led = shown(shade.rgb);
-    CHECK(led.mixed);
-    CHECK(Surface::ledColourFor(led) == Surface::ledColourFor(shade.color));
+  for (auto shade : { Shade { 0x080, 3 }, Shade { 0x010, 3 }, Shade { 0x840, 9 }, Shade { 0x4a7, 17 }, Shade { 0x477, 8 } }) {
+    auto led = mixedLed(shade.rgb);
+    CHECK(colourDistance(Surface::ledColourFor(led), Surface::ledColourFor(shade.color)) < 15);
     CHECK(Surface::ledStrength(led) < 1.0f);
   }
-  CHECK(Surface::ledStrength(shown(0x4a7)) > 0.94f);
-  // and what the palette has no shade of stays as it's mixed
-  CHECK(shown(0x1a3).shadeOf == 0);
-  const uint8_t off[] = { 0xb0, 20, 5, 0xb0, 21, 2, 0xb0, 22, 0 };
-  engine().sendMidi(off, sizeof(off));
-  CHECK(waitFor([&f] { return !f.led(5, 2).mixed; }));
+  for (int color = 1; color <= 17; ++color) {
+    if (color == 7) continue;
+    auto led = mixedLed(firmware::paletteRgb(color));
+    CHECK(colourDistance(Surface::ledColourFor(led), Surface::ledColourFor(color)) < 2);
+    CHECK(Surface::ledStrength(led) > 0.995f);
+  }
+}
+
+// one level more or less of a bright light never jumps to a color that looks different
+void lights_that_are_close_look_close() {
+  float most = 0;
+  for (int rgb = 0; rgb < 4096; ++rgb) {
+    int highest = juce::jmax(rgb >> 8, rgb >> 4 & 15, rgb & 15);
+    if (highest < 10) continue;
+    for (int shift : { 0, 4, 8 }) {
+      // the first levels of a channel are far apart on the instrument as well
+      if ((rgb >> shift & 15) < 4 || (rgb >> shift & 15) == 15) continue;
+      auto one = mixedLed(rgb), next = mixedLed(rgb + (1 << shift));
+      auto seen = [](const firmware::Led& led) { return juce::Colours::black.interpolatedWith(Surface::ledColourFor(led), Surface::ledStrength(led)); };
+      most = juce::jmax(most, colourDistance(seen(one), seen(next)));
+    }
+  }
+  CHECK(most < 45);
+  if (most >= 45) std::cerr << "a level changes the color by " << most << std::endl;
 }
 
 // however dim, a light on a dark pad is brightest in its middle and no darker than the unlit pad
@@ -3846,6 +3861,7 @@ Suite bridge("Firmware bridge", {
   { "a_switch_label_reads_on_every_light", a_switch_label_reads_on_every_light },
   { "a_mixed_light_is_drawn_as_bright_as_it_is", a_mixed_light_is_drawn_as_bright_as_it_is },
   { "a_dimmed_palette_color_keeps_its_color", a_dimmed_palette_color_keeps_its_color },
+  { "lights_that_are_close_look_close", lights_that_are_close_look_close },
   { "a_dim_light_on_a_dark_pad_has_no_ring", a_dim_light_on_a_dark_pad_has_no_ring },
   { "each_copy_of_the_firmware_is_handed_to_one_engine_at_a_time", each_copy_of_the_firmware_is_handed_to_one_engine_at_a_time },
   { "two_engines_run_their_own_firmware_side_by_side", two_engines_run_their_own_firmware_side_by_side },

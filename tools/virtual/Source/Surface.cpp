@@ -25,6 +25,77 @@ const char* const controlLabels[8] = {
   "GLOBAL\nSETTINGS", "SPLIT", "SWITCH 2", "SWITCH 1", "OCTAVE/\nTRANSPOSE", "VOLUME", "PRESET", "PER-SPLIT\nSETTINGS"
 };
 
+struct Light {
+  juce::Colour colour;      // at full strength
+  float strength;           // how bright it looks, from 0 to 1
+};
+
+using Levels = std::array<float, 3>;
+
+// a light's red, green and blue as they're seen, the highest one 1
+Levels seenLevels(int rgb, int highest) {
+  auto seen = [highest](int level) { return std::pow((float) (level & 15) / (float) highest, 1.0f / 2.2f); };
+  return { seen(rgb >> 8), seen(rgb >> 4), seen(rgb) };
+}
+
+int highestLevel(int rgb) { return juce::jmax(rgb >> 8 & 15, rgb >> 4 & 15, rgb & 15); }
+
+Levels channels(juce::Colour colour) { return { (float) colour.getRed(), (float) colour.getGreen(), (float) colour.getBlue() }; }
+
+// between the screen's colors for red, yellow, green, cyan, blue, magenta and white
+Levels blended(const Levels& levels) {
+  static const int corners[8] = { 0, 5, 3, 4, 1, 6, 2, 8 };
+  Levels sum {};
+  float total = 0;
+  for (int corner = 1; corner < 8; ++corner) {
+    float weight = 1;
+    for (int i = 0; i < 3; ++i) weight *= (corner >> (2 - i) & 1) != 0 ? levels[(size_t) i] : 1 - levels[(size_t) i];
+    auto colour = channels(Surface::ledColourFor(corners[corner]));
+    for (size_t i = 0; i < 3; ++i) sum[i] += weight * colour[i];
+    total += weight;
+  }
+  for (auto& channel : sum) channel /= total;
+  return sum;
+}
+
+// Any light the instrument can show. The screen's colors for the palette aren't the exact mixes, so
+// the lights around each one gradually turn into it: a jump would flicker in an animation.
+Light mixLight(int rgb) {
+  constexpr float reach = 0.25f;
+  int highest = highestLevel(rgb);
+  if (highest == 0) return { juce::Colours::black, 0 };
+  auto levels = seenLevels(rgb, highest);
+  auto colour = blended(levels);
+  Levels change {};
+  float brightest = 0, total = 0, closest = 0;
+  for (int color = 1; firmware::paletteRgb(color) != 0 || color == 7; ++color) {
+    int full = firmware::paletteRgb(color);
+    if (full == 0) continue;
+    auto there = seenLevels(full, highestLevel(full));
+    float distance = std::hypot(levels[0] - there[0], levels[1] - there[1], levels[2] - there[2]);
+    float close = 1 - distance / reach;
+    if (close <= 0) continue;
+    float weight = close / (distance + 1.0e-6f);
+    auto wanted = channels(Surface::ledColourFor(color)), mixed = blended(there);
+    for (size_t i = 0; i < 3; ++i) change[i] += weight * (wanted[i] - mixed[i]);
+    brightest += weight * (float) (highestLevel(full) - 15);
+    total += weight;
+    closest = juce::jmax(closest, close);
+  }
+  float part = total > 0 ? closest / total : 0;
+  auto channel = [&](size_t i) { return (juce::uint8) juce::roundToInt(juce::jlimit(0.0f, 255.0f, colour[i] + change[i] * part)); };
+  return { juce::Colour(channel(0), channel(1), channel(2)), juce::jmin(1.0f, std::pow((float) highest / (15 + brightest * part), 1.0f / 2.2f)) };
+}
+
+const Light& mixedLight(int rgb) {
+  static const auto lights = [] {
+    std::vector<Light> all;
+    for (int each = 0; each < 4096; ++each) all.push_back(mixLight(each));
+    return all;
+  }();
+  return lights[(size_t) (rgb & 0xfff)];
+}
+
 // proportions of the instrument in pad widths, measured off the product photo
 const float gapUnits = 0.08f;
 const float woodUnits = 0.5f;
@@ -137,17 +208,11 @@ bool Surface::ledLit(const firmware::Led& led) {
 }
 
 float Surface::ledStrength(const firmware::Led& led) {
-  if (!led.mixed) return 1.0f;
-  int most = juce::jmax(led.rgb >> 8 & 15, led.rgb >> 4 & 15, led.rgb & 15);
-  return std::pow((float) most / (float) led.most, 1.0f / 2.2f);
+  return led.mixed ? mixedLight(led.rgb).strength : 1.0f;
 }
 
 juce::Colour Surface::ledColourFor(const firmware::Led& led) {
-  if (!led.mixed) return ledColourFor(led.color);
-  if (led.shadeOf != 0) return ledColourFor(led.shadeOf);
-  int most = juce::jmax(1, led.rgb >> 8 & 15, led.rgb >> 4 & 15, led.rgb & 15);
-  auto seen = [most](int level) { return std::pow((float) (level & 15) / (float) most, 1.0f / 2.2f); };
-  return juce::Colour::fromFloatRGBA(seen(led.rgb >> 8), seen(led.rgb >> 4), seen(led.rgb), 1.0f);
+  return led.mixed ? mixedLight(led.rgb).colour : ledColourFor(led.color);
 }
 
 juce::Colour Surface::ledColourFor(int color) {

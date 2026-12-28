@@ -71,6 +71,12 @@ const char* version() {
   return p.all.empty() ? "" : p.all.front()->version();
 }
 
+uint16_t paletteRgb(int color) {
+  auto& p = pool();
+  std::lock_guard<std::mutex> guard(p.lock);
+  return p.all.empty() ? (uint16_t) 0 : p.all.front()->paletteRgb(color);
+}
+
 size_t flashSize() {
   auto& p = pool();
   std::lock_guard<std::mutex> guard(p.lock);

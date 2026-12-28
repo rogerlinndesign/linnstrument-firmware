@@ -42,8 +42,6 @@ struct Led {
   uint8_t display;
   uint16_t rgb;             // as it's lit, 0xRGB
   bool mixed;               // the palette doesn't have it
-  uint8_t shadeOf;          // the palette's color that a mixed one is a dimmer shade of, 0 when none is
-  uint8_t most;             // the highest level of that color, 15 when it's none
 };
 
 // every MIDI byte the firmware sends, from whichever thread runs loop()
@@ -410,6 +408,7 @@ public:
   virtual void restoreProjects(const std::vector<uint8_t>& flash) = 0;
   virtual size_t flashSize() = 0;
   virtual const char* version() = 0;
+  virtual uint16_t paletteRgb(int color) = 0;
 };
 
 // the copies compiled into the app; acquire() hands out one that nothing uses, or nullptr when
@@ -422,6 +421,9 @@ void add(Instance* instance);
 
 // the same for every copy, answered by the first
 const char* version();
+
+// what the instrument lights for a color of the palette, as 0xRGB
+uint16_t paletteRgb(int color);
 size_t flashSize();
 
 }
