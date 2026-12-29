@@ -2359,7 +2359,8 @@ void a_fresh_flash_starts_with_the_settings_given_and_a_saved_one_without() {
   testFlash().deleteRecursively();
   e.start(128);
   CHECK(calls == 1);
-  CHECK(waitFor([&e] { return e.firmware().bendRange() == 48; }));
+  // by the time it has started, for a sound that takes its bend range from it before the first note
+  CHECK(e.firmware().bendRange() == 48);
   // stopping waits for the MIDI the MPE settings queued to go out, and no longer
   auto stopping = juce::Time::getMillisecondCounterHiRes();
   e.stop();

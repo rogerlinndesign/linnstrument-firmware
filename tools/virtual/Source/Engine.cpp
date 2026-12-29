@@ -93,12 +93,12 @@ void Engine::start(int wantedModel) {
     lastSavedFlash.clear();
     saveFlash();
   }
-  // read before anything else can come in, so that a fresh flash is one with only these, unless it
-  // has projects put back
+  // taken in before start() returns, and read before anything else can come in, so that a fresh flash
+  // is one with only these, unless it has projects put back
   freshLive.clear();
-  if (image.empty() && !upgraded && !flashInFile) {
+  if (image.empty() && !upgraded) {
     for (int i = 0; i < 100000 && instance->midiInPending(); ++i) instance->loopOnce();
-    if (older.empty()) freshLive = instance->liveFlashImage();
+    if (!flashInFile && older.empty()) freshLive = instance->liveFlashImage();
   }
   // here, not in run(), which a stop right after this start could otherwise undo
   finishing = false;
