@@ -25,7 +25,7 @@
 # flashes. rcodesign signs the Mac app, so that Linux can make it too, with one of these:
 #
 #   CERTIFICATE=FILE.p12 CERTIFICATE_PWD=PASSWORD   a Developer ID Application identity,
-#                                                   the only one in it, with OpenSSL 3
+#                                                   with OpenSSL 3
 #   KEYCHAIN_CERTIFICATE=SHA-256                    the one in a Mac's keychain with that fingerprint
 #
 # It's then notarised with the App Store Connect key in NOTARY_KEY (a .p8 file), NOTARY_KEY_ID and
@@ -109,9 +109,19 @@ cp "$given" "$app/Contents/Resources/$file"
 rm -f "$app/Contents/CodeResources"
 
 if [ -n "$CERTIFICATE" ]; then
-  # as PEM, since rcodesign can't read every kind of .p12
-  (umask 077 && openssl pkcs12 -legacy -in "$CERTIFICATE" -passin env:CERTIFICATE_PWD -clcerts -nodes -out identity.pem)
-  set -- --pem-file identity.pem
+  # as PEM, since rcodesign can't read every kind of .p12, nor one with more than one identity
+  mkdir -m 700 identity
+  openssl pkcs12 -legacy -in "$CERTIFICATE" -passin env:CERTIFICATE_PWD -clcerts -nodes -out identity/all.pem
+  awk '/^-----BEGIN/ { file = "identity/" (/KEY/ ? "key" : "certificate") ++n } file { print > file } /^-----END/ { file = "" }' identity/all.pem
+  for certificate in identity/certificate*; do
+    openssl x509 -in "$certificate" -noout -subject | grep -q "Developer ID Application" || continue
+    for key in identity/key*; do
+      [ "$(openssl pkey -in "$key" -pubout)" = "$(openssl x509 -in "$certificate" -noout -pubkey)" ] || continue
+      cat "$certificate" "$key" > identity/chosen.pem
+    done
+  done
+  [ -f identity/chosen.pem ] || { echo "$CERTIFICATE has no Developer ID Application identity" >&2; exit 1; }
+  set -- --pem-file identity/chosen.pem
 elif [ -n "$KEYCHAIN_CERTIFICATE" ]; then
   set -- --keychain-fingerprint "$KEYCHAIN_CERTIFICATE"
 else
