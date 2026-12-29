@@ -207,18 +207,18 @@ There are three ways to build, and they all produce the same firmware:
    `virtual-linnstrument-241.078-1a2b3c4.png` for the screenshot. The tool
    tells you the same with `./linnstrument-macos version`, and the app in its
    window title and status line. Note that downloading needs a GitHub login,
-   and GitHub keeps artifacts for 90 days by default. Only a run with a green
-   tick offers downloads. The builds start once the tests pass, and a run that
-   ends with a red cross deletes what it had attached, unless only the Updater
+   and GitHub keeps artifacts for 90 days by default. A run with a green tick
+   offers downloads. The builds start once the tests pass, and a run that ends
+   with a red cross deletes what it had attached, unless only an Updater from
    below failed. A pull request from a fork can't delete, so its red run keeps
    them. On a fork the runs are on the fork's own Actions tab, which asks once
-   to enable workflows with a green button. "Run workflow" there builds a branch
-   without a new push. This needs no software on your computer at all.
+   to enable workflows with a green button. "Run workflow" there builds a
+   branch without a new push. This needs no software on your computer at all.
 
-   For `master` in this repository, the runs also attach the last release's
-   Updater with the new firmware already in it:
-   `linnstrument-updater-241.078-1a2b3c4-windows.zip` in "Build firmware" and
-   `linnstrument-updater-241.078-1a2b3c4-macos.zip` in "Build for the Mac".
+   For `master` in this repository, the "Build firmware" run also attaches the
+   last release's Updater with the new firmware already in it, as
+   `linnstrument-updater-241.078-1a2b3c4-windows.zip` and
+   `linnstrument-updater-241.078-1a2b3c4-macos.zip`.
    That's the easiest one to give to someone who only wants to try a build.
 
    <img src="docs/images/actions-artifacts.png" width="600"

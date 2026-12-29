@@ -22,13 +22,22 @@
 #   tools/updater.sh windows FILE.bin OUTDIR   linnstrument-updater-BUILD-windows.zip
 #
 # FILE.bin is named linnstrument-firmware-BUILD.bin, and BUILD is what the Updater shows before it
-# flashes. IDENTITY names the Developer ID that signs the Mac app, which is then notarised with the
-# notarytool options in NOTARY (--keychain-profile notary when it isn't set). Without IDENTITY it's
-# signed ad hoc, which only runs on the Mac that made it.
+# flashes. rcodesign signs the Mac app, so that Linux can make it too, with one of these:
+#
+#   CERTIFICATE=FILE.p12 CERTIFICATE_PWD=PASSWORD   a Developer ID Application identity,
+#                                                   the only one in it, with OpenSSL 3
+#   KEYCHAIN_CERTIFICATE=SHA-256                    the one in a Mac's keychain with that fingerprint
+#
+# It's then notarised with the App Store Connect key in NOTARY_KEY (a .p8 file), NOTARY_KEY_ID and
+# NOTARY_ISSUER_ID. Both files are given with their full path. Without a certificate it's signed ad
+# hoc, and macOS won't open a downloaded copy.
 set -e
 RELEASE=2.4.0
 MAC_SHA=696df4f652341ab4824e4c35518a5a189117792f915d910da02f040a94523e6e
 WINDOWS_SHA=ab9fcf2433380c778cb33a989b8ac6a092b0802bc0ff273fb83ac85ed8aecea5
+RCODESIGN=0.29.0
+RCODESIGN_LINUX_SHA=dbe85cedd8ee4217b64e9a0e4c2aef92ab8bcaaa41f20bde99781ff02e600002
+RCODESIGN_MAC_SHA=d98372d5524226ccf9dc0eda03d4e4f5826182dabb2fc3f2bd303ed9113a748d
 
 system=$1
 firmware=$2
@@ -44,16 +53,20 @@ build=${build%.bin}
 [ "$file" = "linnstrument-firmware-$build.bin" ] || { echo "$file isn't named linnstrument-firmware-BUILD.bin" >&2; exit 2; }
 mkdir -p "$3"
 out=$(cd "$3" && pwd)
+given=$(cd "$(dirname "$firmware")" && pwd)/$file
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-curl -fsSL --retry 3 -o "$work/release.zip" \
-  "https://github.com/rogerlinndesign/linnstrument-firmware/releases/download/$RELEASE/$from"
-echo "$sum  $work/release.zip" | shasum -a 256 -c - >/dev/null || { echo "$from isn't the file it was" >&2; exit 1; }
+# URL SHA-256 FILE
+fetch() {
+  curl -fsSL --retry 3 -o "$3" "$1"
+  echo "$2  $3" | shasum -a 256 -c - >/dev/null || { echo "$1 isn't the file it was" >&2; exit 1; }
+}
+fetch "https://github.com/rogerlinndesign/linnstrument-firmware/releases/download/$RELEASE/$from" "$sum" "$work/release.zip"
 
 # the only .bin in what's made has to be the one that was given
 check() {
-  [ "$(find "$1" -name '*.bin' | wc -l | tr -d ' ')" = 1 ] && cmp "$2/$file" "$firmware" && return
+  [ "$(find "$1" -name '*.bin' | wc -l | tr -d ' ')" = 1 ] && cmp "$2/$file" "$given" && return
   echo "$zip doesn't have $file as its only firmware" >&2
   rm -f "$zip"
   exit 1
@@ -77,33 +90,52 @@ if [ "$system" = windows ]; then
   exit
 fi
 
-app="$work/LinnStrument Updater $build.app"
-ditto -x -k "$work/release.zip" "$work"
-mv "$work/LinnStrument Updater.app" "$app"
+case $(uname -sm) in
+  Darwin*) fetched=macos-universal; sum=$RCODESIGN_MAC_SHA ;;
+  "Linux x86_64") fetched=x86_64-unknown-linux-musl; sum=$RCODESIGN_LINUX_SHA ;;
+  *) echo "no rcodesign for $(uname -sm)" >&2; exit 1 ;;
+esac
+fetch "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F$RCODESIGN/apple-codesign-$RCODESIGN-$fetched.tar.gz" "$sum" "$work/rcodesign.tar.gz"
+tar xzf "$work/rcodesign.tar.gz" -C "$work"
+rcodesign="$work/apple-codesign-$RCODESIGN-$fetched/rcodesign"
+
+app="LinnStrument Updater $build.app"
+cd "$work"
+unzip -q release.zip
+mv "LinnStrument Updater.app" "$app"
 rm "$app/Contents/Resources/linnstrument-firmware-$RELEASE.bin"
-cp "$firmware" "$app/Contents/Resources/$file"
+cp "$given" "$app/Contents/Resources/$file"
 # the old notarisation ticket
 rm -f "$app/Contents/CodeResources"
-# bossac keeps the signature it has
-if [ -n "$IDENTITY" ] && [ "$IDENTITY" != - ]; then
-  codesign --force --timestamp --options=runtime --sign "$IDENTITY" "$app"
-  ditto -c -k --keepParent "$app" "$work/notarise.zip"
-  # shellcheck disable=SC2086
-  xcrun notarytool submit "$work/notarise.zip" ${NOTARY:---keychain-profile notary} --wait
+
+if [ -n "$CERTIFICATE" ]; then
+  # as PEM, since rcodesign can't read every kind of .p12
+  (umask 077 && openssl pkcs12 -legacy -in "$CERTIFICATE" -passin env:CERTIFICATE_PWD -clcerts -nodes -out identity.pem)
+  set -- --pem-file identity.pem
+elif [ -n "$KEYCHAIN_CERTIFICATE" ]; then
+  set -- --keychain-fingerprint "$KEYCHAIN_CERTIFICATE"
+else
+  set --
+fi
+# shallow, so that bossac keeps the signature it has
+"$rcodesign" sign --shallow --code-signature-flags runtime "$@" "$app"
+if [ $# -gt 0 ]; then
+  (umask 077 && "$rcodesign" encode-app-store-connect-api-key -o notary.json "$NOTARY_ISSUER_ID" "$NOTARY_KEY_ID" "$NOTARY_KEY")
+  "$rcodesign" notary-submit --api-key-file notary.json --wait --max-wait-seconds 1800 "$app"
   # the ticket reaches Apple's servers a little after the notarisation is accepted
   for attempt in 1 2 3 4 5 6; do
-    xcrun stapler staple "$app" && break
+    "$rcodesign" staple "$app" && break
     [ "$attempt" = 6 ] && exit 1
     sleep 20
   done
-  spctl --assess --type execute -vv "$app"
-else
-  codesign --force --sign - "$app"
+  [ -s "$app/Contents/CodeResources" ] || { echo "$app has no notarisation ticket" >&2; exit 1; }
 fi
-ditto -c -k --norsrc --keepParent "$app" "$zip"
-mkdir "$work/made"
-ditto -x -k "$zip" "$work/made"
-codesign --verify --deep --strict "$work/made/$(basename "$app")"
-[ "${IDENTITY:--}" = - ] || xcrun stapler validate "$work/made/$(basename "$app")"
-check "$work/made" "$work/made/$(basename "$app")/Contents/Resources"
+zip -qrX "$zip" "$app"
+mkdir made
+unzip -q "$zip" -d made
+if [ "$(uname)" = Darwin ]; then
+  codesign --verify --deep --strict "made/$app"
+  [ $# -eq 0 ] || spctl --assess --type execute -vv "made/$app"
+fi
+check made "made/$app/Contents/Resources"
 echo "$zip"
