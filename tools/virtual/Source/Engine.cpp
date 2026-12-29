@@ -37,8 +37,10 @@ void Engine::start(int wantedModel) {
   model = wantedModel;
 
   if (virtualPorts) {
-    output = juce::MidiOutput::createNewDevice(portName());
-    input = juce::MidiInput::createNewDevice(portName(), this);
+    // a program without a bundle gets one of only 1024 random identifiers from JUCE, and macOS refuses
+    // one that another program's port has
+    for (int tries = 0; tries < 20 && output == nullptr; ++tries) output = juce::MidiOutput::createNewDevice(portName());
+    for (int tries = 0; tries < 20 && input == nullptr; ++tries) input = juce::MidiInput::createNewDevice(portName(), this);
     if (input != nullptr) input->start();
   }
 

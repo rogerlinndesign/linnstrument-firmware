@@ -2883,6 +2883,21 @@ void a_boot_ends_the_midi_clock_a_switch_runs() {
   e.start(128);
 }
 
+// JUCE picks a port's identifier out of 1024 for a program without a bundle, as this one is
+void the_ports_open_while_half_the_identifiers_are_taken() {
+ #if JUCE_MAC
+  std::vector<std::unique_ptr<juce::MidiOutput>> outputs;
+  auto& e = engine();
+  for (int tries = 0; tries < 2000 && outputs.size() < 512; ++tries)
+    if (auto output = juce::MidiOutput::createNewDevice(e.portName())) outputs.push_back(std::move(output));
+  CHECK(outputs.size() == 512);
+  for (int starts = 0; starts < 6; ++starts) {
+    e.start(e.firmware().columns() == 17 ? 128 : 200);
+    CHECK(e.hasVirtualPorts());
+  }
+ #endif
+}
+
 void an_engine_without_ports_opens_none_and_keeps_its_flash_out_of_files() {
   auto& e = engine();
   e.stop();
@@ -3948,6 +3963,7 @@ Suite bridge("Firmware bridge", {
   { "each_copy_of_the_firmware_is_handed_to_one_engine_at_a_time", each_copy_of_the_firmware_is_handed_to_one_engine_at_a_time },
   { "two_engines_run_their_own_firmware_side_by_side", two_engines_run_their_own_firmware_side_by_side },
   { "a_fresh_flash_starts_with_the_settings_given_and_a_saved_one_without", a_fresh_flash_starts_with_the_settings_given_and_a_saved_one_without },
+  { "the_ports_open_while_half_the_identifiers_are_taken", the_ports_open_while_half_the_identifiers_are_taken },
   { "an_engine_without_ports_opens_none_and_keeps_its_flash_out_of_files", an_engine_without_ports_opens_none_and_keeps_its_flash_out_of_files },
   { "the_bridge_reads_a_screens_values_and_the_small_font", the_bridge_reads_a_screens_values_and_the_small_font },
   { "the_bridge_reads_a_splits_cc_faders", the_bridge_reads_a_splits_cc_faders },
