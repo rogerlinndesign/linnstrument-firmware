@@ -44,7 +44,7 @@ const char* Commands::help() {
     "                          size (default 2, as on a retina screen)\n"
     "model 200|128             restart as the other model; the MIDI port is recreated, so a listener\n"
     "                          has to reconnect\n"
-    "sleep SECONDS             wait\n"
+    "sleep SECONDS             wait, on a busy computer until the firmware has run for as long too\n"
     "help                      this text\n"
     "quit                      leave\n";
 }
@@ -116,7 +116,7 @@ juce::String Commands::onMessageThread(std::function<juce::String()> action) {
   });
   for (int waited = 0; !pending->done.wait(50); waited += 50) {
     if (reader->stop) return "error: stopped";
-    if (waited >= 5000) return "error: timed out waiting for the app";
+    if (waited >= 20000) return "error: timed out waiting for the app";
   }
   return pending->result;
 }
@@ -141,13 +141,17 @@ static bool whole(double value) {
 static constexpr int ROWS = 8;
 static constexpr double LONGEST_WAIT_MS = 3600.0 * 1000;
 
-// sleeps in slices so a stop request ends a long wait
+// sleeps in slices so a stop request ends a long wait, and on until the firmware has run for as long,
+// which takes longer on a busy computer
 void Commands::pause(int milliseconds) {
+  const auto& engine = main.getEngine();
+  const double due = engine.runMillis() + milliseconds - 20;
   while (milliseconds > 0 && !reader->stop) {
     int slice = juce::jmin(50, milliseconds);
     juce::Thread::sleep(slice);
     milliseconds -= slice;
   }
+  for (int waited = 0; waited < 10000 && engine.runMillis() < due && engine.isRunning() && !reader->stop; waited += 5) juce::Thread::sleep(5);
 }
 
 static bool cellArguments(const juce::StringArray& words, int columns, int& col, int& row, juce::String& error) {

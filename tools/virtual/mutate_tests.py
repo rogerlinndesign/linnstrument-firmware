@@ -46,6 +46,8 @@ M = [
  ('Engine.cpp', '    resetWaits = false;\n', '', 'a_scrolling_text'),
  ('Engine.cpp', '  advanceTouches(juce::jmin(passed, 20.0));\n', '', 'a_sleep_animation'),
  ('Engine.cpp', '  giveFlash(false);\n', '', 'a_sleep_animation'),
+ ('Engine.cpp', '  millisRun = millisRun + juce::jmin(passed, 20.0);\n', '', 'a_sleep_animation'),
+ ('Commands.cpp', 'engine.runMillis() < due && ', 'false && ', 'a_scripts_sleep'),
  ('Engine.cpp', '  if (image.empty() && !upgraded) {\n', '  if (image.empty() && !upgraded && !flashInFile) {\n', 'fresh_flash_starts'),
  ('Engine.cpp', 'everything = finishing || threadShouldExit()', 'everything = threadShouldExit()', 'a_sleep_animation'),
  ('Engine.cpp', ' || (changesEnd == Ends::sleepAnimation && instance->sleepAnimating())', '', 'a_sleep_animation'),

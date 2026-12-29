@@ -32,6 +32,7 @@ limitations under the License.
 #include <vector>
 
 #include "Choices.h"
+#include "Commands.h"
 #include "Engine.h"
 #include "Firmware/FirmwareBridge.h"
 #include "LinnLookAndFeel.h"
@@ -2628,6 +2629,31 @@ void a_reset_wakes_a_sleeping_firmware() {
   CHECK(e.answerNow(&tick, 1, 100000));
 }
 
+// a script's sleep lasts until the firmware has run for as long too, here with its thread kept busy
+// for part of it, as a busy computer does
+void a_scripts_sleep_waits_for_the_firmware() {
+  struct Target : CommandTarget {
+    Engine& getEngine() override { return engine(); }
+    bool saveScreenshot(const juce::File&, float) override { return false; }
+    void setModel(int) override {}
+    void setFootSwitch(int, bool) override {}
+  } target;
+  auto& e = engine();
+  juce::TemporaryFile script(".txt");
+  script.getFile().replaceWithText("press 5 3\nsleep 0.3\nrelease 5 3\n");
+  auto slept = [&](int busy) {
+    changeNow(e, [](firmware::Instance&) {});
+    if (busy > 0) e.onFirmware([busy](firmware::Instance&) { std::this_thread::sleep_for(std::chrono::milliseconds(busy)); });
+    double before = juce::Time::getMillisecondCounterHiRes();
+    Commands commands(target, script.getFile().getFullPathName());
+    CHECK(waitFor([&] { return e.isTouched(5, 3); }));
+    CHECK(waitFor([&] { return !e.isTouched(5, 3); }));
+    return juce::Time::getMillisecondCounterHiRes() - before;
+  };
+  CHECK(slept(0) >= 295);
+  CHECK(slept(400) >= 600);
+}
+
 // a sleep animation keeps the firmware in one loop until a touch ends it, and neither a stop, a
 // flash saved while it plays nor a reset waits for one
 void a_sleep_animation_ends() {
@@ -2656,6 +2682,9 @@ void a_sleep_animation_ends() {
   tapNow(e, 15, 2, 1200);
   slideValue(e, { { 5, 3 }, { 6, 3 } });
   start();
+  // the firmware's time runs on, for a script that waits for it
+  double run = e.runMillis();
+  CHECK(waitFor([&] { return e.runMillis() > run + 100; }));
   e.press(5, 5, 0.5f, 0.5f);
   CHECK(waitFor(ended));
   e.release(5, 5);
@@ -3997,6 +4026,7 @@ Suite bridge("Firmware bridge", {
   { "letting_go_waits_for_a_strike_being_measured", letting_go_waits_for_a_strike_being_measured },
   { "letting_go_gives_up_on_a_held_pad", letting_go_gives_up_on_a_held_pad },
   { "a_reset_wakes_a_sleeping_firmware", a_reset_wakes_a_sleeping_firmware },
+  { "a_scripts_sleep_waits_for_the_firmware", a_scripts_sleep_waits_for_the_firmware },
   { "a_sleep_animation_ends", a_sleep_animation_ends },
   { "a_reset_out_of_os_update_mode_lets_go_of_a_note", a_reset_out_of_os_update_mode_lets_go_of_a_note },
   { "a_scrolling_text_isnt_cut_short", a_scrolling_text_isnt_cut_short },

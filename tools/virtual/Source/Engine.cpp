@@ -191,6 +191,7 @@ void Engine::run() {
     start += std::chrono::microseconds((long long) length);
     const juce::SpinLock::ScopedLockType between(runningLock);
     held = advanceTouches(length / 1000.0);
+    millisRun = millisRun + length / 1000.0;
     std::vector<std::function<void(firmware::Instance&)>> due;
     {
       const juce::ScopedLock lock(changesLock);
@@ -227,6 +228,7 @@ void Engine::whileBusy() {
   if (passed < 5) return;
   lastBusy = now;
   advanceTouches(juce::jmin(passed, 20.0));
+  millisRun = millisRun + juce::jmin(passed, 20.0);
   giveFlash(false);
   const juce::ScopedLock lock(changesLock);
   bool everything = finishing || threadShouldExit() || resetWaits;

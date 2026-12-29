@@ -127,6 +127,7 @@ juce_generate_juce_header(VirtualTests)
 add_dependencies(VirtualTests MergedSketch BuildInfo)
 target_sources(VirtualTests PRIVATE
   Tests/VirtualTests.cpp
+  Source/Commands.cpp
   Source/Choices.cpp
   Source/Surface.cpp
   Source/TouchTracker.cpp

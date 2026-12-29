@@ -187,6 +187,8 @@ public:
   static double scanMicros(int cells, int held) { return cells * microsPerCell + held * microsPerTouch; }
   // scans run since start(), from any thread
   int scanCount() const { return scansRun; }
+  // how long the firmware has run, in milliseconds, which falls behind the clock on a busy computer
+  double runMillis() const { return millisRun; }
 
   // the LEDs blink in the firmware's own rhythm
   static constexpr int refreshHz = 30;
@@ -238,6 +240,7 @@ private:
   int model = 200;
   std::atomic<int> columns { 26 };
   std::atomic<int> scansRun { 0 };
+  std::atomic<double> millisRun { 0 };
   std::atomic<bool> finishing { false };   // stopping, once the firmware's MIDI is out
   int pressure = 600;
   std::atomic<float> pressureLevel { defaultPressureLevel };

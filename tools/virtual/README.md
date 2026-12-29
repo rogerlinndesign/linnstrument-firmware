@@ -141,7 +141,7 @@ Using it
                             its size (default 2, as on a retina screen)
   model 200|128             restart as the other model; the MIDI port is recreated, so a
                             listener such as receivemidi has to reconnect
-  sleep SECONDS             wait
+  sleep SECONDS             wait, on a busy computer until the firmware has run for as long too
   help                      this text
   quit                      leave
   ```
@@ -152,7 +152,7 @@ Using it
   Commands run one after the other, so a `sleep` or a long `tap` holds everything written after
   it, `quit` included. The way out of a long one is `--after` or killing the process. A command
   that's cut short by the app leaving answers `error: stopped`, and one the app didn't get to
-  within five seconds answers `error: timed out waiting for the app`.
+  within twenty seconds answers `error: timed out waiting for the app`.
 
   Every command answers on stdout with its output and then `ok`, or with `error: ...`. Lines
   starting with `#` are comments. The touches go through the firmware's own sensor path, so a
