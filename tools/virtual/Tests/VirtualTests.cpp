@@ -3832,6 +3832,16 @@ void a_press_is_told_after_the_engine_has_it() {
   drained(engine());
 }
 
+// counts the repaints of everything that a component asks for
+struct WholeRepaints : juce::CachedComponentImage {
+  explicit WholeRepaints(int& toCount) : count(toCount) {}
+  void paint(juce::Graphics&) override {}
+  bool invalidateAll() override { ++count; return true; }
+  bool invalidate(const juce::Rectangle<int>&) override { return true; }
+  void releaseResources() override {}
+  int& count;
+};
+
 void the_focus_ring_shows_only_while_the_keyboard_moves_it() {
   juce::Component window;
   window.setBounds(0, 0, 1000, 400);
@@ -3843,10 +3853,34 @@ void the_focus_ring_shows_only_while_the_keyboard_moves_it() {
   l.surface.grabKeyboardFocus();
   l.surface.keyPressed(juce::KeyPress(juce::KeyPress::rightKey));
   CHECK(l.surface.showsFocusRing());
+  // pads closer together than the ring is wide: a repaint has each of them whole, or none of it
+  l.surface.setBounds(0, 0, 600, 240);
+  auto before = l.surface.shownState();
+  size_t first = before.size() - 2 * 8 * (size_t) engine().columnCount() - 8;
+  for (int changed : { 2, 3, 9 }) {
+    auto now = before;
+    now[first + 2 * (size_t) (changed * 8 + 4)] ^= 1;
+    auto area = l.surface.changedArea(before, now);
+    int whole = 0;
+    for (int col = 1; col < engine().columnCount(); ++col) {
+      auto pad = l.surface.padBounds(col, 4);
+      bool all = area.containsRectangle(pad.getSmallestIntegerContainer());
+      whole += all;
+      CHECK(all || !area.intersectsRectangle(pad.toNearestInt()));
+    }
+    CHECK(whole == (changed == 2 ? 3 : 1));
+  }
+  l.surface.setBounds(0, 0, 1000, 400);
+  // a click takes it away at once, wherever it was
+  int repaints;
+  l.surface.setCachedComponentImage(new WholeRepaints(repaints));
+  repaints = 0;
   auto at = l.surface.padBounds(3, 0).getCentre();
   l.surface.mouseDown(mouseAt(l.surface, at));
   l.surface.mouseUp(mouseAt(l.surface, at));
   CHECK(!l.surface.showsFocusRing());
+  CHECK(repaints == 1);
+  l.surface.setCachedComponentImage(nullptr);
   window.removeFromDesktop();
 }
 

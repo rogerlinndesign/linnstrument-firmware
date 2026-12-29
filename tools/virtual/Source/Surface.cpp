@@ -699,7 +699,7 @@ juce::RectangleList<int> Surface::changedArea(const std::vector<uint32_t>& befor
     return area;
   }
   // the focus ring reaches past its pad, anything else stays short of the pads beside it
-  float ring = showsFocusRing() ? 3.0f : juce::jlimit(0.0f, 3.0f, gap - 1);
+  auto ring = [this](int col) { return col == focusCell.col && showsFocusRing() ? 3.0f : juce::jlimit(0.0f, 3.0f, gap - 1); };
   auto columnOf = [this](int col) {
     juce::Rectangle<float> pads;
     for (int r = 0; r < 8 && col >= 0 && col < columns; ++r)
@@ -725,9 +725,9 @@ juce::RectangleList<int> Surface::changedArea(const std::vector<uint32_t>& befor
   auto addWhole = [&](juce::Rectangle<float> reached, int col) {
     area.add(reached.getSmallestIntegerContainer());
     for (int beside : { col - 1, col + 1 })
-      if (auto pads = columnOf(beside); reached.intersects(pads)) area.add(pads.expanded(ring).getSmallestIntegerContainer());
+      if (auto pads = columnOf(beside); reached.intersects(pads)) area.add(pads.expanded(ring(beside)).getSmallestIntegerContainer());
     for (int r = 0; r < 8 && col == 0; ++r)
-      if (reached.intersects(padBounds(0, r))) area.add(padBounds(0, r).expanded(ring).getSmallestIntegerContainer());
+      if (reached.intersects(padBounds(0, r))) area.add(padBounds(0, r).expanded(ring(0)).getSmallestIntegerContainer());
   };
   for (int col = 0; col < columns; ++col)
     for (int row = 0; row < 8; ++row) {
@@ -737,13 +737,13 @@ juce::RectangleList<int> Surface::changedArea(const std::vector<uint32_t>& befor
       if (col == 0) changed = switchArea(row);
       else changed = columnOf(col);
       if (changed.isEmpty()) continue;
-      changed = changed.expanded(ring);
+      changed = changed.expanded(ring(col));
       if (now[at + 1] != before[at + 1]) changed = changed.getUnion(tip(col, row, before[at + 1])).getUnion(tip(col, row, now[at + 1]));
       addWhole(changed, col);
     }
   for (int row = 0; row < 8; ++row)
     if (now[first + cells + (size_t) row] != before[first + cells + (size_t) row])
-      addWhole(switchArea(row).expanded(ring), 0);
+      addWhole(switchArea(row).expanded(ring(0)), 0);
   return area;
 }
 
@@ -772,6 +772,7 @@ static float penPressure(const juce::MouseEvent& e) {
 
 void Surface::mouseDown(const juce::MouseEvent& e) {
   grabKeyboardFocus();
+  if (showsFocusRing()) repaint();
   keyboardNavigating = false;
   Cell c = cellAt(e.position);
   if (!c.valid()) return;
