@@ -336,6 +336,8 @@ touchanim_sparkles_are_seen_in_a_corner	ls_touchanim.ino	constrain(a.col - ring 
 touchanim_sparkles_are_seen_in_a_corner	ls_touchanim.ino	constrain(a.row - ring + (number >> 4) % side, 0, NUMROWS - 1)	a.row - ring + (number >> 4) % side
 animation_christmas_flakes_are_one_light_behind_the_scenery	ls_playbook.ino	NUMROWS - 1 - (flake.y >> 8)	NUMROWS - 1 - ((flake.y + 128) >> 8)
 animation_christmas_scenery_fits_each_model	ls_playbook.ino	" WWWWTWWWWWWWWWWW"	" WWWWTWWWWWWWWWWWW"
+animation_christmas_house_has_a_window_and_a_door	ls_playbook.ino	GrGGGyG  HHHFH	GrGGGyG  HFHFH
+animation_christmas_house_has_a_window_and_a_door	ls_playbook.ino	GrGGGyG   HHHFH GGGbG	GrGGGyG   HHHHH GGGbG
 animation_christmas_only_the_balls_in_the_trees_change	ls_playbook.ino	  return 0x000;\n	  return 0x001;\n
 animation_christmas_only_the_balls_in_the_trees_change	ls_playbook.ino	int brightness = 150 +	int brightness = 60 +
 animation_christmas_only_the_balls_in_the_trees_change	ls_playbook.ino	hueToRgb(900, 220,	hueToRgb(0, 220,

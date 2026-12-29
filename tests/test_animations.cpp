@@ -241,6 +241,21 @@ TEST(animation_christmas_scenery_fits_each_model) {
   }
 }
 
+TEST(animation_christmas_house_has_a_window_and_a_door) {
+  for (const char* const* scenery : {CHRISTMAS_SCENERY_200, CHRISTMAS_SCENERY_128}) {
+    int windows = 0, doors = 0;
+    for (byte row = 0; row < MAXROWS; ++row) {
+      for (byte col = 0; scenery[row][col] != 0; ++col) {
+        // one cell, and two down to the ground
+        windows += scenery[row][col] == 'F' && scenery[row + 1][col] == 'H';
+        doors += scenery[row][col] == 'F' && scenery[row + 1][col] == 'F' && scenery[row + 2][col] == 'W';
+      }
+    }
+    CHECK_EQ(windows, 1);
+    CHECK_EQ(doors, 1);
+  }
+}
+
 TEST(animation_christmas_only_the_balls_in_the_trees_change) {
   static uint16_t picture[MAXCOLS][MAXROWS], first[MAXCOLS][MAXROWS];
   for (int model : {200, 128}) {

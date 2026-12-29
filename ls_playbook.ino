@@ -17,7 +17,7 @@ A lit tree and a cabin in the snow, in a few plain shapes so that they're recogn
 **************************************************************************************************/
 
 // *: the star, G: branches, r, y and b: balls in the tree, T: trunk, R: roof, H: wall,
-// F: window, W: snow on the ground
+// F: window and door, W: snow on the ground
 const char* const CHRISTMAS_SCENERY_200[MAXROWS] = {
   "      *                   ",
   "      G                   ",
@@ -25,7 +25,7 @@ const char* const CHRISTMAS_SCENERY_200[MAXROWS] = {
   "    GyGGG    RRRRR   G    ",
   "     GGG    RRRRRRR GGy   ",
   "    GGGbG    HFHFH  rGG   ",
-  "   GrGGGyG   HFHFH GGGbG  ",
+  "   GrGGGyG   HHHFH GGGbG  ",
   " WWWWWTWWWWWWWWWWWWWWTWWWW"
 };
 const char* const CHRISTMAS_SCENERY_128[MAXROWS] = {
@@ -35,7 +35,7 @@ const char* const CHRISTMAS_SCENERY_128[MAXROWS] = {
   "   GyGGG   RRRRR ",
   "    GGG   RRRRRRR",
   "   GGGbG   HFHFH ",
-  "  GrGGGyG  HFHFH ",
+  "  GrGGGyG  HHHFH ",
   " WWWWTWWWWWWWWWWW"
 };
 
@@ -54,7 +54,7 @@ uint16_t christmasSceneryRgb(char kind, byte col, byte row, unsigned long now) {
     case 'T': return 0x410;
     case 'R': return 0x800;
     case 'H': return 0x310;
-    case 'F': return 0xc70;
+    case 'F': return 0xca0;
     case 'W': return 0x666;
   }
   // unlit, since even the dimmest blue blurs what's in front of it, and stars look like snow
