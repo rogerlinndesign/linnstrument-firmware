@@ -898,10 +898,10 @@ void the_bridge_reads_and_sets_the_drum_notes() {
     f.setSequencerColour(split, 1, 7);
     f.setSequencerColour(split, 2, 0);
     f.setSequencerColour(split, 3, 2);
-    f.setSequencerColour(split, 2, 17);
-    f.setSequencerColour(split, 2, 18);
+    f.setSequencerColour(split, 2, 12);
+    f.setSequencerColour(split, 2, 13);
   });
-  CHECK(waitFor([&e, split] { return e.firmware().sequencerColours(split).beyond == 17; }));
+  CHECK(waitFor([&e, split] { return e.firmware().sequencerColours(split).beyond == 12; }));
   auto changed = e.firmware().sequencerColours(split);
   CHECK(changed.empty == 9 && changed.withNotes == colours.withNotes && e.firmware().led(5, 3).color == 9);
   e.onFirmware([split, colours](firmware::Instance& f) {
@@ -1288,7 +1288,7 @@ void a_switch_label_reads_on_every_light() {
     return 0.2126 * part(c.getRed()) + 0.7152 * part(c.getGreen()) + 0.0722 * part(c.getBlue());
   };
   double ink = luminance(Surface::switchInk());
-  for (int color : { 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 }) {
+  for (int color : { 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12 }) {
     double light = luminance(Surface::ledColourFor(color));
     CHECK((juce::jmax(light, ink) + 0.05) / (juce::jmin(light, ink) + 0.05) >= 4.5);
   }
@@ -1327,15 +1327,39 @@ float colourDistance(juce::Colour a, juce::Colour b) {
   return std::hypot((float) a.getRed() - b.getRed(), (float) a.getGreen() - b.getGreen(), (float) a.getBlue() - b.getBlue());
 }
 
+// no two colors to choose from look alike: their distance in Oklab, in hundredths
+void the_colors_are_told_apart() {
+  auto lab = [](int color) {
+    auto colour = Surface::ledColourFor(color);
+    auto part = [](juce::uint8 v) { double x = v / 255.0; return x <= 0.04045 ? x / 12.92 : std::pow((x + 0.055) / 1.055, 2.4); };
+    double r = part(colour.getRed()), g = part(colour.getGreen()), b = part(colour.getBlue());
+    double l = std::cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = std::cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b),
+           s = std::cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    return std::array<double, 3> { 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+                                   0.0259040371 * l + 0.7825217603 * m - 0.808675766 * s };
+  };
+  auto apart = [&](int one, int other) {
+    auto a = lab(one), b = lab(other);
+    return 100 * std::hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  };
+  for (int one = 1; one <= 12; ++one) {
+    for (int other = one + 1; other <= 12; ++other) {
+      if (one != 7 && other != 7) CHECK(apart(one, other) > (other == 12 ? 14 : 9.5));
+    }
+  }
+  CHECK(apart(3, 4) > 17);
+  CHECK(apart(4, 5) > 18);
+}
+
 // a dimmer shade of a palette color, as the end of a fader is, keeps the color it has at full
 void a_dimmed_palette_color_keeps_its_color() {
   struct Shade { int rgb, color; };
-  for (auto shade : { Shade { 0x080, 3 }, Shade { 0x010, 3 }, Shade { 0x840, 9 }, Shade { 0x4a7, 17 }, Shade { 0x477, 8 } }) {
+  for (auto shade : { Shade { 0x080, 3 }, Shade { 0x010, 3 }, Shade { 0x840, 9 }, Shade { 0x407, 12 }, Shade { 0x477, 8 } }) {
     auto led = mixedLed(shade.rgb);
     CHECK(colourDistance(Surface::ledColourFor(led), Surface::ledColourFor(shade.color)) < 15);
     CHECK(Surface::ledStrength(led) < 1.0f);
   }
-  for (int color = 1; color <= 17; ++color) {
+  for (int color = 1; color <= 12; ++color) {
     if (color == 7) continue;
     auto led = mixedLed(firmware::paletteRgb(color));
     CHECK(colourDistance(Surface::ledColourFor(led), Surface::ledColourFor(color)) < 2);
@@ -3991,6 +4015,7 @@ Suite bridge("Firmware bridge", {
   { "the_bridge_reports_which_settings_screen_is_up", the_bridge_reports_which_settings_screen_is_up },
   { "a_switch_label_reads_on_every_light", a_switch_label_reads_on_every_light },
   { "a_mixed_light_is_drawn_as_bright_as_it_is", a_mixed_light_is_drawn_as_bright_as_it_is },
+  { "the_colors_are_told_apart", the_colors_are_told_apart },
   { "a_dimmed_palette_color_keeps_its_color", a_dimmed_palette_color_keeps_its_color },
   { "lights_that_are_close_look_close", lights_that_are_close_look_close },
   { "a_dim_light_on_a_dark_pad_has_no_ring", a_dim_light_on_a_dark_pad_has_no_ring },

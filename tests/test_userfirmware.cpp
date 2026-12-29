@@ -605,7 +605,7 @@ TEST(ufm_nrpn_289_moves_on_and_repeats_with_the_data_alone) {
   CHECK_EQ(litOnLayer(LED_LAYER_CUSTOM2), lit + 1);
 }
 
-TEST(ufm_cc_25_stops_above_the_top_row_and_switches_off_with_0_or_18_and_up) {
+TEST(ufm_cc_25_stops_above_the_top_row_and_switches_off_with_0_or_13_and_up) {
   enterUserFirmwareMode();
   linn::midiIn({0xB0, 20, 24, 0xB0, 21, 7});
   linn::midiIn({0xB0, 25, 11, 0xB0, 25, 6, 0xB0, 25, 7});
@@ -613,7 +613,7 @@ TEST(ufm_cc_25_stops_above_the_top_row_and_switches_off_with_0_or_18_and_up) {
   CHECK_EQ(getLedColor(25, 7, LED_LAYER_CUSTOM2), 6);
   CHECK_EQ(litOnLayer(LED_LAYER_CUSTOM2), 2);
   linn::midiIn({0xB0, 20, 24, 0xB0, 21, 7});
-  linn::midiIn({0xB0, 25, 0, 0xB0, 25, 18});
+  linn::midiIn({0xB0, 25, 0, 0xB0, 25, 13});
   CHECK_EQ(litOnLayer(LED_LAYER_CUSTOM2), 0);
 }
 

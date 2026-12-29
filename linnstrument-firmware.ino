@@ -97,13 +97,8 @@ byte NUMROWS = 8;                    // number of touch sensor rows
 #define COLOR_ORANGE   9
 #define COLOR_LIME     10
 #define COLOR_PINK     11
-#define COLOR_AMBER    12
-#define COLOR_TEAL     13
-#define COLOR_SKY_BLUE 14
-#define COLOR_VIOLET   15
-#define COLOR_ROSE     16
-#define COLOR_MINT     17
-#define COLOR_PALETTE_LAST COLOR_MINT
+#define COLOR_VIOLET   12
+#define COLOR_PALETTE_LAST COLOR_VIOLET
 
 #include "tta_adc_fast_vet.h"
 

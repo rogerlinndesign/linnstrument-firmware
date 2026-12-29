@@ -57,7 +57,7 @@ func TestSwitchCasesReadsRangesAndSharedCases(t *testing.T) {
       break;
   }
 `
-	names := defines("#define COLOR_MINT     17\n#define COLOR_LAST COLOR_MINT\n")
+	names := defines("#define COLOR_VIOLET   12\n#define COLOR_LAST COLOR_VIOLET\n")
 	cases := switchCases(body, names)
 	if len(cases) != 7 {
 		t.Fatalf("got %d cases: %v", len(cases), cases)
@@ -76,7 +76,7 @@ func TestSwitchCasesReadsRangesAndSharedCases(t *testing.T) {
 	if c := cases[62]; c.ranged {
 		t.Errorf("case 62 has no range check and must not borrow the next one: %+v", c)
 	}
-	if c := cases[63]; !c.ranged || c.unknown || c.max != 17 {
+	if c := cases[63]; !c.ranged || c.unknown || c.max != 12 {
 		t.Errorf("case 63: %+v", c)
 	}
 	if c := switchCases(body, nil)[63]; !c.unknown {
@@ -95,7 +95,7 @@ func TestFirmwareCasesParse(t *testing.T) {
 	}
 	names := defines(string(main))
 	received := switchCases(functionBody(string(source), "receivedNrpn"), names)
-	if c := received[30]; !c.ranged || c.min != 1 || c.max != 17 {
+	if c := received[30]; !c.ranged || c.min != 1 || c.max != 12 {
 		t.Errorf("color main: %+v", c)
 	}
 	if c := received[19]; !c.ranged || c.min != 1 || c.max != 96 {

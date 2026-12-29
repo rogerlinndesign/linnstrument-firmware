@@ -570,7 +570,7 @@ limitations under the License.
         "name": "Color Main",
         "kind": "enum",
         "min": 1,
-        "max": 17,
+        "max": 12,
         "options": [
           {
             "value": 1,
@@ -618,27 +618,7 @@ limitations under the License.
           },
           {
             "value": 12,
-            "label": "Amber"
-          },
-          {
-            "value": 13,
-            "label": "Teal"
-          },
-          {
-            "value": 14,
-            "label": "Sky Blue"
-          },
-          {
-            "value": 15,
             "label": "Violet"
-          },
-          {
-            "value": 16,
-            "label": "Rose"
-          },
-          {
-            "value": 17,
-            "label": "Mint"
           }
         ],
         "description": "Split Left Color Main (see color value table below)"
@@ -649,7 +629,7 @@ limitations under the License.
         "name": "Color Accent",
         "kind": "enum",
         "min": 1,
-        "max": 17,
+        "max": 12,
         "options": [
           {
             "value": 1,
@@ -697,27 +677,7 @@ limitations under the License.
           },
           {
             "value": 12,
-            "label": "Amber"
-          },
-          {
-            "value": 13,
-            "label": "Teal"
-          },
-          {
-            "value": 14,
-            "label": "Sky Blue"
-          },
-          {
-            "value": 15,
             "label": "Violet"
-          },
-          {
-            "value": 16,
-            "label": "Rose"
-          },
-          {
-            "value": 17,
-            "label": "Mint"
           }
         ],
         "description": "Split Left Color Accent (see color value table below)"
@@ -728,7 +688,7 @@ limitations under the License.
         "name": "Color Played",
         "kind": "enum",
         "min": 0,
-        "max": 17,
+        "max": 12,
         "options": [
           {
             "value": 0,
@@ -780,27 +740,7 @@ limitations under the License.
           },
           {
             "value": 12,
-            "label": "Amber"
-          },
-          {
-            "value": 13,
-            "label": "Teal"
-          },
-          {
-            "value": 14,
-            "label": "Sky Blue"
-          },
-          {
-            "value": 15,
             "label": "Violet"
-          },
-          {
-            "value": 16,
-            "label": "Rose"
-          },
-          {
-            "value": 17,
-            "label": "Mint"
           }
         ],
         "description": "Split Left Color Played (see color value table below)"
@@ -811,7 +751,7 @@ limitations under the License.
         "name": "Color LowRow",
         "kind": "enum",
         "min": 1,
-        "max": 17,
+        "max": 12,
         "options": [
           {
             "value": 1,
@@ -859,27 +799,7 @@ limitations under the License.
           },
           {
             "value": 12,
-            "label": "Amber"
-          },
-          {
-            "value": 13,
-            "label": "Teal"
-          },
-          {
-            "value": 14,
-            "label": "Sky Blue"
-          },
-          {
-            "value": 15,
             "label": "Violet"
-          },
-          {
-            "value": 16,
-            "label": "Rose"
-          },
-          {
-            "value": 17,
-            "label": "Mint"
           }
         ],
         "description": "Split Left Color LowRow (see color value table below)"
@@ -2108,7 +2028,7 @@ limitations under the License.
         "name": "Color Main",
         "kind": "enum",
         "min": 1,
-        "max": 17,
+        "max": 12,
         "options": [
           {
             "value": 1,
@@ -2156,27 +2076,7 @@ limitations under the License.
           },
           {
             "value": 12,
-            "label": "Amber"
-          },
-          {
-            "value": 13,
-            "label": "Teal"
-          },
-          {
-            "value": 14,
-            "label": "Sky Blue"
-          },
-          {
-            "value": 15,
             "label": "Violet"
-          },
-          {
-            "value": 16,
-            "label": "Rose"
-          },
-          {
-            "value": 17,
-            "label": "Mint"
           }
         ],
         "description": "Split Right Color Main (see color value table below)"
@@ -2187,7 +2087,7 @@ limitations under the License.
         "name": "Color Accent",
         "kind": "enum",
         "min": 1,
-        "max": 17,
+        "max": 12,
         "options": [
           {
             "value": 1,
@@ -2235,27 +2135,7 @@ limitations under the License.
           },
           {
             "value": 12,
-            "label": "Amber"
-          },
-          {
-            "value": 13,
-            "label": "Teal"
-          },
-          {
-            "value": 14,
-            "label": "Sky Blue"
-          },
-          {
-            "value": 15,
             "label": "Violet"
-          },
-          {
-            "value": 16,
-            "label": "Rose"
-          },
-          {
-            "value": 17,
-            "label": "Mint"
           }
         ],
         "description": "Split Right Color Accent (see color value table below)"
@@ -2266,7 +2146,7 @@ limitations under the License.
         "name": "Color Played",
         "kind": "enum",
         "min": 0,
-        "max": 17,
+        "max": 12,
         "options": [
           {
             "value": 0,
@@ -2318,27 +2198,7 @@ limitations under the License.
           },
           {
             "value": 12,
-            "label": "Amber"
-          },
-          {
-            "value": 13,
-            "label": "Teal"
-          },
-          {
-            "value": 14,
-            "label": "Sky Blue"
-          },
-          {
-            "value": 15,
             "label": "Violet"
-          },
-          {
-            "value": 16,
-            "label": "Rose"
-          },
-          {
-            "value": 17,
-            "label": "Mint"
           }
         ],
         "description": "Split Right Color Played (see color value table below)"
@@ -2349,7 +2209,7 @@ limitations under the License.
         "name": "Color LowRow",
         "kind": "enum",
         "min": 1,
-        "max": 17,
+        "max": 12,
         "options": [
           {
             "value": 1,
@@ -2397,27 +2257,7 @@ limitations under the License.
           },
           {
             "value": 12,
-            "label": "Amber"
-          },
-          {
-            "value": 13,
-            "label": "Teal"
-          },
-          {
-            "value": 14,
-            "label": "Sky Blue"
-          },
-          {
-            "value": 15,
             "label": "Violet"
-          },
-          {
-            "value": 16,
-            "label": "Rose"
-          },
-          {
-            "value": 17,
-            "label": "Mint"
           }
         ],
         "description": "Split Right Color LowRow (see color value table below)"
@@ -4925,27 +4765,7 @@ limitations under the License.
         },
         {
           "value": 12,
-          "label": "Amber"
-        },
-        {
-          "value": 13,
-          "label": "Teal"
-        },
-        {
-          "value": 14,
-          "label": "Sky Blue"
-        },
-        {
-          "value": 15,
           "label": "Violet"
-        },
-        {
-          "value": 16,
-          "label": "Rose"
-        },
-        {
-          "value": 17,
-          "label": "Mint"
         }
       ],
       "switchAssignment": [

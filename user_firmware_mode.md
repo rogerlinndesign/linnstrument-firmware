@@ -43,7 +43,7 @@ It can:
 * report each cell press and release as a MIDI note, with the velocity the firmware measured
 * stream the pressure, the left-right position and the up-down position of every touch
 * track a finger sliding from cell to cell along a row
-* light any cell in any of sixteen colors with one message per cell for a whole surface, or in any
+* light any cell in any of eleven colors with one message per cell for a whole surface, or in any
   of 4096 colors with two
 * draw text in the firmware's own fonts, still or scrolling
 * tell you which model and firmware it is
@@ -311,7 +311,7 @@ Incoming:
 | CC 13    | any     | milliseconds | Decimation interval, 0 is off, at least 12 in low power   |
 | CC 20    | any     | column       | Column for the next CC 22                                 |
 | CC 21    | any     | row          | Row for the next CC 22                                    |
-| CC 22    | any     | color        | Light the selected cell, 0, 7 or 18 and up switch it off  |
+| CC 22    | any     | color        | Light the selected cell, 0, 7 or 13 and up switch it off  |
 | CC 25    | any     | color        | Light the selected cell and select the next one           |
 | CC 26    | any     | 0 to 3       | Font: tiny, small, big, condensed                         |
 | CC 27    | any     | ASCII        | Append a character to the text, 0 clears the text         |

@@ -34,3 +34,19 @@ test("every page's inline scripts compile", () => {
     });
   }
 });
+
+test("the pages that draw lights use the Virtual LinnStrument's colors", () => {
+  const surface = fs.readFileSync(path.join(__dirname, "../../tools/virtual/Source/Surface.cpp"), "utf8");
+  const drawn = new Map([...surface.matchAll(/case (\d+): return juce::Colour\(0xff([0-9a-f]{6})\)/g)].map((m) => [m[1], "#" + m[2]]));
+  let checked = 0;
+  for (const page of pages) {
+    const html = fs.readFileSync(path.join(__dirname, page), "utf8");
+    const table = html.match(/const LED_CSS = \{([^}]*)\}/);
+    if (!table) continue;
+    ++checked;
+    for (const [, color, css] of table[1].matchAll(/(\d+): "(#[0-9a-f]{6})"/g)) if (color !== "7") assert.equal(css, drawn.get(color), page + " color " + color);
+  }
+  assert.equal(checked, 2);
+  const picture = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
+  assert.ok(picture.includes('color="' + drawn.get("4") + '"'), "the cyan of the picture on the front page");
+});

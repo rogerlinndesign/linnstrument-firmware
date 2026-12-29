@@ -87,7 +87,7 @@ TEST(led_colors_are_lit_at_full_strength) {
   const uint16_t levels[][2] = {
     {COLOR_RED, 0xf00}, {COLOR_YELLOW, 0xff0}, {COLOR_GREEN, 0x0f0}, {COLOR_CYAN, 0x0ff}, {COLOR_BLUE, 0x00f},
     {COLOR_MAGENTA, 0xf0f}, {COLOR_WHITE, 0x8ff}, {COLOR_ORANGE, 0xf80}, {COLOR_LIME, 0x8f0}, {COLOR_PINK, 0xf88},
-    {COLOR_AMBER, 0xfb0}, {COLOR_TEAL, 0x0f8}, {COLOR_SKY_BLUE, 0x08f}, {COLOR_VIOLET, 0x80f}, {COLOR_ROSE, 0xf08}, {COLOR_MINT, 0x4b8}};
+    {COLOR_VIOLET, 0x80f}};
   for (const uint16_t* level : levels) {
     setLed(5, 3, level[0], cellOn);
     for (byte i = 0; i < NUMCOLS; ++i) refreshLedColumn(micros());
@@ -104,7 +104,7 @@ TEST(led_any_color_reaches_the_engine_and_is_stored_as_the_nearest) {
     for (byte i = 0; i < NUMCOLS; ++i) refreshLedColumn(micros());
     CHECK_EQ(tta_led[5 * MAXROWS + 3], rgb);
   }
-  const uint16_t nearest[][2] = {{0x000, COLOR_BLACK}, {0xe11, COLOR_RED}, {0xef1, COLOR_YELLOW}, {0x1e8, COLOR_TEAL}, {0x9ef, COLOR_WHITE}};
+  const uint16_t nearest[][2] = {{0x000, COLOR_BLACK}, {0xe11, COLOR_RED}, {0xef1, COLOR_YELLOW}, {0x71e, COLOR_VIOLET}, {0x9ef, COLOR_WHITE}};
   for (const uint16_t* color : nearest) {
     setLedRgb(5, 3, color[0], cellOn, LED_LAYER_CUSTOM1);
     storeCustomLedLayer(1);

@@ -67,7 +67,7 @@ Light mixLight(int rgb) {
   auto levels = seenLevels(rgb, highest);
   auto colour = blended(levels);
   Levels change {};
-  float brightest = 0, total = 0, closest = 0;
+  float total = 0, closest = 0;
   for (int color = 1; firmware::paletteRgb(color) != 0 || color == 7; ++color) {
     int full = firmware::paletteRgb(color);
     if (full == 0) continue;
@@ -78,13 +78,12 @@ Light mixLight(int rgb) {
     float weight = close / (distance + 1.0e-6f);
     auto wanted = channels(Surface::ledColourFor(color)), mixed = blended(there);
     for (size_t i = 0; i < 3; ++i) change[i] += weight * (wanted[i] - mixed[i]);
-    brightest += weight * (float) (highestLevel(full) - 15);
     total += weight;
     closest = juce::jmax(closest, close);
   }
   float part = total > 0 ? closest / total : 0;
   auto channel = [&](size_t i) { return (juce::uint8) juce::roundToInt(juce::jlimit(0.0f, 255.0f, colour[i] + change[i] * part)); };
-  return { juce::Colour(channel(0), channel(1), channel(2)), juce::jmin(1.0f, std::pow((float) highest / (15 + brightest * part), 1.0f / 2.2f)) };
+  return { juce::Colour(channel(0), channel(1), channel(2)), juce::jmin(1.0f, std::pow((float) highest / 15.0f, 1.0f / 2.2f)) };
 }
 
 const Light& mixedLight(int rgb) {
@@ -107,8 +106,8 @@ const float switchHeightUnits = 0.42f;
 // the silicone a mid grey and its grooves darker, as Roger Linn Design's pictures of the surface
 // draw them, so that a white LED shows against an unlit pad
 const juce::Colour plateGrey(0xff9d9d9a);
-const char* const colourNames[18] = { "off", "red", "yellow", "green", "cyan", "blue", "magenta", "off", "white", "orange", "lime", "pink",
-                                      "amber", "teal", "sky blue", "violet", "rose", "mint" };
+const char* const colourNames[13] = { "off", "red", "yellow", "green", "cyan", "blue", "magenta", "off", "white", "orange", "lime", "pink",
+                                      "violet" };
 
 // the control switches take the gutter, the plate holds the other columns
 float widthUnits(int columns) {
@@ -229,19 +228,14 @@ juce::Colour Surface::ledColourFor(int color) {
     case 1: return juce::Colour(0xffff4a3d);
     case 2: return juce::Colour(0xffffd23a);
     case 3: return juce::Colour(0xff58e07a);
-    case 4: return juce::Colour(0xff5fe3f0);
+    case 4: return juce::Colour(0xff52d8f8);
     case 5: return juce::Colour(0xff4f8cff);
     case 6: return juce::Colour(0xffff5cf0);
     case 8: return juce::Colour(0xfff4f7ff);
     case 9: return juce::Colour(0xffff9a2e);
     case 10: return juce::Colour(0xffb8f04a);
     case 11: return juce::Colour(0xffff7ac2);
-    case 12: return juce::Colour(0xffffb52e);
-    case 13: return juce::Colour(0xff3fd0b0);
-    case 14: return juce::Colour(0xff7cc4ff);
-    case 15: return juce::Colour(0xffa56bff);
-    case 16: return juce::Colour(0xffff5c8a);
-    case 17: return juce::Colour(0xff9af5c8);
+    case 12: return juce::Colour(0xff9a55ff);
   }
   return juce::Colours::transparentBlack;
 }
@@ -836,7 +830,7 @@ void Surface::focusLost(FocusChangeType) {
 juce::String Surface::describeFocusedCell() const {
   if (!focusCell.valid()) return {};
   firmware::Led led = engine.firmware().led(focusCell.col, focusCell.row);
-  juce::String text = "Column " + juce::String(focusCell.col) + ", row " + juce::String(focusCell.row) + ", " + colourNames[juce::jlimit(0, 17, (int) led.color)];
+  juce::String text = "Column " + juce::String(focusCell.col) + ", row " + juce::String(focusCell.row) + ", " + colourNames[juce::jlimit(0, 12, (int) led.color)];
   if (touches.isLatched(focusCell.col, focusCell.row)) text += ", held";
   else if (engine.isTouched(focusCell.col, focusCell.row)) text += ", pressed";
   return text;

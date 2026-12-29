@@ -128,7 +128,7 @@ upgrade_refuses_a_size_that_does_not_match_the_version	ls_extstorage.ino	  else 
 ufm_query_272_to_274_report_the_model_the_version_and_the_build	ls_midi.ino	      value = LINNMODEL;	      value = NUMCOLS;
 ufm_query_272_to_274_are_read_only	ls_midi.ino	    case 299:\n      sendNrpnParameter(value, channel);	    case 272:\n      LINNMODEL = value;\n      break;\n    case 299:\n      sendNrpnParameter(value, channel);
 ufm_cc_25_colors_the_cursor_cell_and_moves_right_then_up_from_column_0	ls_midiLights.ino	    midiCellColCC = 0;\n    midiCellRowCC += 1;	    midiCellColCC = 0;
-ufm_cc_25_stops_above_the_top_row_and_switches_off_with_0_or_18_and_up	ls_leds.ino	void setLed(byte col, byte row, byte color, CellDisplay disp, byte layer) {\n  if (color == COLOR_OFF || color > COLOR_PALETTE_LAST) {	void setLed(byte col, byte row, byte color, CellDisplay disp, byte layer) {\n  if (color > COLOR_PALETTE_LAST) color = COLOR_RED;\n  if (color == COLOR_OFF) {
+ufm_cc_25_stops_above_the_top_row_and_switches_off_with_0_or_13_and_up	ls_leds.ino	void setLed(byte col, byte row, byte color, CellDisplay disp, byte layer) {\n  if (color == COLOR_OFF || color > COLOR_PALETTE_LAST) {	void setLed(byte col, byte row, byte color, CellDisplay disp, byte layer) {\n  if (color > COLOR_PALETTE_LAST) color = COLOR_RED;\n  if (color == COLOR_OFF) {
 ufm_cc_25_fills_a_128_in_136_messages	ls_midiLights.ino	  if (midiCellColCC >= NUMCOLS) {	  if (midiCellColCC >= MAXCOLS) {
 ufm_lights_outside_the_mode_use_the_normal_custom_layer	ls_midiLights.ino	  return userFirmwareActive ? LED_LAYER_CUSTOM2 : LED_LAYER_CUSTOM1;	  return LED_LAYER_CUSTOM2;
 ufm_scroll_keeps_moving_but_draws_nothing_while_global_settings_is_open	ls_midiLights.ino	  if (!midiLightsAllowed()) return;\n  drawMidiText(midiScrollCol	  drawMidiText(midiScrollCol
@@ -271,7 +271,7 @@ sensor_reads_belong_to_their_cell	ls_sensor.ino	if (!g_ttaSelectedAhead || switc
 led_tape_plays_every_phase_after_a_dark_gap	tta_led_tape.h	(n & (n - 1u)) != 0u	(n & (n - 1u)) == 0u
 led_tape_plays_every_phase_after_a_dark_gap	tta_led_tape.h	n >= 4u ? 2u	n >= 5u ? 2u
 led_colors_are_lit_at_full_strength	ls_leds.ino	  0xf0f, 0x000, 0x8ff, 0xf80,	  0xf0f, 0x000, 0x8ff, 0xb80,
-led_colors_are_lit_at_full_strength	ls_leds.ino	  0xfb0, 0x0f8,	  0xfb0, 0x0f0,
+led_colors_are_lit_at_full_strength	ls_leds.ino	0xf88,\n  0x80f	0xf88,\n  0x88f
 led_any_color_reaches_the_engine_and_is_stored_as_the_nearest	ls_leds.ino	#define LED_CELL_COLOR_MASK   0x7ff8u	#define LED_CELL_COLOR_MASK   0x3ff8u
 led_any_color_reaches_the_engine_and_is_stored_as_the_nearest	ls_leds.ino	if (distance < nearestDistance) {	if (nearest == COLOR_OFF) {
 ufm_nrpn_288_colors_the_cursor_cell_in_any_color	ls_midiLights.ino	!inRange(value, 0, 0xfff)	false
