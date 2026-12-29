@@ -56,7 +56,9 @@ Rules and facts:
   Windows. A separate run (`.github/workflows/mac.yml`) attaches the tool for
   macOS, and the Virtual LinnStrument as a zip with a screenshot
   of it running beside it, the one way to see the firmware run from a session
-  that cannot build.
+  that cannot build. For `master` in this repository, not in a fork, the two
+  runs also attach the last release's Updater with the new firmware in it, for
+  Windows and for macOS, which `tools/updater.sh` makes.
 * The end of the output reports flash use ("Sketch uses N bytes") and, added
   by the tool, static RAM ("Global variables use N bytes", data plus bss of
   the 96 KB SRAM). Quote both in any change that adds arrays, buffers or

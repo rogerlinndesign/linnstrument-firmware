@@ -19,9 +19,9 @@ on:
   workflow_dispatch:
 
 # a pull request from a branch in this repository is already built by its push; the tests run
-# first and every build waits for them, and a run that ends red deletes what it uploaded, so only
-# a green run offers anything to download. What needs a Mac is in mac.yml, since GitHub at times
-# has none available and the firmware shouldn't wait for one
+# first and every build waits for them, and a run that ends red deletes what it uploaded, unless
+# only the Updater failed, so nothing that didn't pass is offered. What needs a Mac is in mac.yml,
+# since GitHub at times has none available and the firmware shouldn't wait for one
 jobs:
   test:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
@@ -48,42 +48,42 @@ jobs:
   build:
     needs: test
     runs-on: ubuntu-latest
+    outputs:
+      name: ${{ env.FIRMWARE_NAME }}
     steps:
       - uses: actions/checkout@v7
         with:
           # arduino-cli requires the sketch folder to carry the sketch name
           path: linnstrument-firmware
 
-      # arduino-cli's own installer, pinned: arduino/setup-arduino-cli still runs on Node 20
-      - name: Install arduino-cli
-        run: |
-          mkdir -p "$HOME/.local/bin"
-          curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/v1.5.1/install.sh | BINDIR="$HOME/.local/bin" sh -s 1.5.1
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-
-      - name: Install the Arduino SAM core
-        run: |
-          arduino-cli core update-index
-          arduino-cli core install arduino:sam@1.6.12
-
-      - name: Compile
-        run: |
-          arduino-cli compile \
-            --fqbn arduino:sam:arduino_due_x \
-            --libraries linnstrument-firmware/libraries \
-            --output-dir out \
-            linnstrument-firmware
-
-      - name: Name the firmware file after the version and commit
-        run: |
-          name="linnstrument-firmware-$(linnstrument-firmware/tools/build-name.sh "$GITHUB_SHA")"
-          echo "FIRMWARE_NAME=$name" >> "$GITHUB_ENV"
-          cp out/linnstrument-firmware.ino.bin "out/$name.bin"
+      - uses: ./linnstrument-firmware/.github/actions/firmware
 
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ env.FIRMWARE_NAME }}
           path: out/${{ env.FIRMWARE_NAME }}.bin
+          if-no-files-found: error
+
+  # the release's Updater with this firmware in it, for whoever tries a build; mac.yml has the Mac's
+  updater:
+    needs: build
+    if: github.repository == 'rogerlinndesign/linnstrument-firmware' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.build.outputs.name }}
+          path: out
+
+      - name: Put the firmware in the Windows Updater
+        run: tools/updater.sh windows "out/${{ needs.build.outputs.name }}.bin" out/updater
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: out/updater/*.zip
+          archive: false
           if-no-files-found: error
 
   tool:
@@ -113,8 +113,9 @@ jobs:
 
   # a pull request from a fork gets a read-only token, so there this step cannot delete and fails
   discard:
-    needs: [test, build, tool]
-    if: failure() || cancelled()
+    needs: [test, build, updater, tool]
+    # an Updater that failed alone leaves the rest, which its own restart needs
+    if: cancelled() || (failure() && (needs.test.result == 'failure' || needs.build.result == 'failure' || needs.tool.result == 'failure'))
     runs-on: ubuntu-latest
     permissions:
       actions: write

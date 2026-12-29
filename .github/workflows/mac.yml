@@ -18,7 +18,7 @@ on:
   pull_request:
   workflow_dispatch:
 
-# like build.yml: the tests first, and only a green run offers anything to download. A run that got
+# like build.yml: the tests first, and nothing that didn't pass is offered. A run that got
 # no Mac from GitHub is cancelled after a while and can be started again by itself
 jobs:
   test:
@@ -188,10 +188,68 @@ jobs:
           path: build/virtual-linnstrument-${{ env.BUILD_NAME }}.png
           archive: false
 
+  # compiled here too, since this run can't wait for the other one's
+  firmware:
+    needs: test
+    if: github.repository == 'rogerlinndesign/linnstrument-firmware' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    outputs:
+      name: ${{ env.FIRMWARE_NAME }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: linnstrument-firmware
+
+      - uses: ./linnstrument-firmware/.github/actions/firmware
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.FIRMWARE_NAME }}
+          path: out/${{ env.FIRMWARE_NAME }}.bin
+          if-no-files-found: error
+          retention-days: 30
+
+  # the release's Updater with this firmware in it, for whoever tries a build
+  updater:
+    needs: firmware
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.firmware.outputs.name }}
+          path: out
+
+      - name: Import the Developer ID certificate
+        id: signing
+        uses: ./.github/actions/developer-id
+        with:
+          certificate: ${{ secrets.MACOS_CERTIFICATE }}
+          certificate-password: ${{ secrets.MACOS_CERTIFICATE_PWD }}
+          notary-key: ${{ secrets.NOTARY_KEY }}
+          notary-key-id: ${{ secrets.NOTARY_KEY_ID }}
+          notary-issuer-id: ${{ secrets.NOTARY_ISSUER_ID }}
+
+      - name: Put the firmware in the Mac Updater, signed and notarised
+        env:
+          IDENTITY: ${{ steps.signing.outputs.identity }}
+        run: |
+          # signed ad hoc it would only open on the Mac that made it
+          test "$IDENTITY" != -
+          tools/updater.sh mac "out/${{ needs.firmware.outputs.name }}.bin" out/updater
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: out/updater/*.zip
+          archive: false
+          if-no-files-found: error
+
   # a pull request from a fork gets a read-only token, so there this step cannot delete and fails
   discard:
-    needs: [test, tool, virtual]
-    if: failure() || cancelled()
+    needs: [test, tool, virtual, firmware, updater]
+    # an Updater that failed alone leaves the rest, which its own restart needs
+    if: cancelled() || (failure() && (needs.test.result == 'failure' || needs.tool.result == 'failure' || needs.virtual.result == 'failure'))
     runs-on: ubuntu-latest
     permissions:
       actions: write

@@ -209,11 +209,17 @@ There are three ways to build, and they all produce the same firmware:
    window title and status line. Note that downloading needs a GitHub login,
    and GitHub keeps artifacts for 90 days by default. Only a run with a green
    tick offers downloads. The builds start once the tests pass, and a run that
-   ends with a red cross deletes what it had attached. A pull request from a
-   fork can't delete, so its red run keeps them. On a fork the runs are on the
-   fork's own Actions tab, which asks once to enable workflows with a green
-   button. "Run workflow" there builds a branch without a new push. This needs
-   no software on your computer at all.
+   ends with a red cross deletes what it had attached, unless only the Updater
+   below failed. A pull request from a fork can't delete, so its red run keeps
+   them. On a fork the runs are on the fork's own Actions tab, which asks once
+   to enable workflows with a green button. "Run workflow" there builds a branch
+   without a new push. This needs no software on your computer at all.
+
+   For `master` in this repository, the runs also attach the last release's
+   Updater with the new firmware already in it:
+   `linnstrument-updater-241.078-1a2b3c4-windows.zip` in "Build firmware" and
+   `linnstrument-updater-241.078-1a2b3c4-macos.zip` in "Build for the Mac".
+   That's the easiest one to give to someone who only wants to try a build.
 
    <img src="docs/images/actions-artifacts.png" width="600"
         alt="The Artifacts list at the bottom of an Actions run">
@@ -251,7 +257,10 @@ table in midi.md against the firmware) and
 Virtual LinnStrument on macOS. `tools/ci-linux.sh` runs the test, build and
 tool jobs in an x86_64 Ubuntu container with Docker, so that you can check a
 change on Linux before pushing it. `tools/build-name.sh` prints the name
-those builds carry, such as `241.078-1a2b3c4`. `tools/render_animations.py`
+those builds carry, such as `241.078-1a2b3c4`. `tools/updater.sh` puts a
+`.bin` in the last release's Updater, and its first lines say how. A new
+release needs its version and the checksums of its two zips in there.
+`tools/render_animations.py`
 makes videos of the sleep animations and of those around a touch, from the
 firmware's own code (it needs ffmpeg and Python's Pillow).
 
@@ -348,6 +357,11 @@ the Windows app asks for one. The downloads differ:
   firmware built in.
 * **Windows.** The zip holds a folder with `LinnStrument Updater.exe`, a
   `tools` folder and the release's `linnstrument-firmware-2.4.0.bin`.
+
+If your build came with its own Updater (see "Building"), its firmware is
+already in it, so unzip it into an empty folder and continue with step 1 below.
+A `.bin` beside the app is used instead of the one inside it. Its app name on a
+Mac ends in the build, such as `241.078-1a2b3c4`.
 
 To flash your own build, make a new folder for it and add your `.bin`, keeping
 its name: the one from the Actions download, or the named copy a local build
@@ -589,8 +603,8 @@ Glossary
   named line of changes inside it, and the request to take those changes into
   this repository.
 * **GitHub Actions, artifact.** The builds GitHub runs on every push, and the
-  files a run attaches: the firmware `.bin`, the tool and the Virtual
-  LinnStrument.
+  files a run attaches: the firmware `.bin`, the tool, the Virtual
+  LinnStrument and, for `master`, Updaters with the firmware in them.
 * **`.bin`.** The compiled firmware file the Updater flashes.
 * **Arduino core.** The compiler and libraries for the Due, installed once
   with `arduino-cli core install arduino:sam@1.6.12`.
