@@ -213,7 +213,7 @@ times 16 plus blue, each from 0 to 15, so 3840 is red and 4095 is the brightest 
 does the same and then moves the cursor on like CC 25. Once one of them is selected with CC 99 and
 CC 98, every next cell only takes CC 6 and CC 38, which hold the value divided by 128 and what's
 left of it. The value 0 is black, which covers the lights below like CC 22 with 7 does. Values
-above 4095 are ignored. They came after firmware 2.4.0, which ignores both.
+above 4095 are ignored. They exist since firmware 2.4.1, and an older one ignores both.
 
 CC 23 and CC 24, which store and clear custom light patterns, belong to the normal firmware and
 have no use here.

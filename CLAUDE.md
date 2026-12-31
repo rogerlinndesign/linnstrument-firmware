@@ -31,7 +31,7 @@ go run ./tools/linnstrument build
 ```
 
 From the repo root, that runs this, reports static RAM use and copies the
-`.bin` to the name CI gives it, `build/linnstrument-firmware-241.078-` and the
+`.bin` to the name CI gives it, `build/linnstrument-firmware-241.079-` and the
 commit (`-modified` added for uncommitted sketch changes), which the Updater
 shows before it flashes:
 
@@ -286,12 +286,12 @@ toolchain and no terminal. For them:
   a red cross. On red, ask them to open the failed job and paste its last
   lines, then fix it and push again. Nothing from a red run reaches them.
 * Before pushing a change that adds or changes a stored setting, say plainly
-  that going back to 2.4.0 later resets their settings and calibration, and
+  that going back to 2.4.1 later resets their settings and calibration, and
   suggest writing the settings down and saving sequencer projects with the
   Updater first (a backup with the prebuilt tool only for someone at home in a
   terminal). If it adds a new choice to an existing setting (a low row mode, a
-  switch assignment), tell them to set that setting back to a choice 2.4.0 has
-  before going back: 2.4.0 copies the value unchecked and would index past its
+  switch assignment), tell them to set that setting back to a choice 2.4.1 has
+  before going back: 2.4.1 copies the value unchecked and would index past its
   tables.
 * A change to a default value does not show on their instrument, because the
   Updater restores their settings after flashing. Say so, and steer towards a
@@ -302,8 +302,8 @@ toolchain and no terminal. For them:
   it shows) and the way back. Never suggest bossac or the Arduino IDE for
   uploading: both erase the settings and the calibration.
 * Their build is `master` plus their change, so the instrument reports the
-  development version (2.4.1 now) and carries every change since 2.4.0. Say
-  so before they flash.
+  version `master` has and carries every change since 2.4.1. Say so before
+  they flash.
 * Serial debug output needs a serial terminal and the unit in serial mode,
   which they usually do not have. Prefer a diagnostic the lights show, or ask
   them to describe what they see and hear.

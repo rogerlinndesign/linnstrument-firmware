@@ -16,9 +16,8 @@ Here's how to get started:
 3. Open one of the three pages. The instrument is found by its name, and the dot and label at
    the top right open the connection panel, with the status and the MIDI ports.
 
-The pages use everything that firmware 2.4.0, the current release, added for them. They work
-with older firmware too. On 2.3.4 the header reads "LinnStrument, 2.3.4 or earlier" with a green
-dot, and:
+The pages use everything that firmware 2.4.0 added for them. They work with older firmware too. On
+2.3.4 the header reads "LinnStrument, 2.3.4 or earlier" with a green dot, and:
 
 * The pages can't ask the instrument which model it is, so the connection panel opens with a
   model picker. A LinnStrument 128 owner picks 128 there once, and the page remembers it.
