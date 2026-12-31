@@ -302,13 +302,9 @@ words, and the named values are written as `n: label` pairs in parentheses.
 | 285  | 0-1    | Global Note Left Out Of The Rows A (0: Played, 1: Left out)
 | 286  | 0-1    | Global Note Left Out Of The Rows A# (0: Played, 1: Left out)
 | 287  | 0-1    | Global Note Left Out Of The Rows B (0: Played, 1: Left out)
-| 288  | 0-4095 | Color the cell set with CC 20 and 21 in any color (red x 256 + green x 16 + blue, 0 to 15 each)
-| 289  | 0-4095 | Color the cell set with CC 20 and 21 in any color and move on to the next cell like CC 25
 | 299  | any    | Send the current value of a particular NRPN configuration parameter, when possible, on the channel of the query
 
 NRPNs 276 to 287 leave notes out of the rows of the active Note Lights preset, as holding its note in the Note Lights settings does. They do nothing while a custom light pattern is active, and never leave out the last note that's still played. While notes are left out, the row offsets of NRPNs 227 and 253 count notes of the scale instead of semitones, except that an octave stays an octave, and No Overlap, Guitar and inverted Guitar keep chromatic rows.
-
-NRPNs 288 and 289 aren't settings: they light one cell and aren't answered by NRPN 299. The value 0 is black, which covers the lights below it, and CC 22 with value 0 takes the color away again. Once one of them is selected, CC 6 and CC 38 are enough for each next cell. When CC 23 stores the cell colors as a pattern, every other color becomes the nearest one of the color values below.
 
 Color Values
 ============
