@@ -160,6 +160,7 @@ limitations under the License.
   const NEEDS = "needs 2.4.0";
   function markFirmware() {
     const old = conn.info().firmwareOld;
+    markChoices();
     Object.keys(controls).forEach(function (key) {
       const number = parseInt(key, 10);
       if (!editor.needsNewerFirmware(number)) return;
@@ -175,6 +176,20 @@ limitations under the License.
       clearTimeout(waiting[number]);
       setState(number, "old");
       c.state.title = "Needs firmware 2.4.0 or later";
+    });
+  }
+
+  function markChoices() {
+    Object.keys(controls).forEach(function (key) {
+      const c = controls[key];
+      c.elements.forEach(function (el) {
+        if (el.tagName !== "SELECT") return;
+        c.parameter.options.forEach(function (o, i) {
+          const missing = editor.choiceNeedsNewerFirmware(c.parameter.number, o.value, conn.info());
+          el.options[i].disabled = missing;
+          el.options[i].textContent = missing ? o.label + " (needs 2.4.1)" : o.label;
+        });
+      });
     });
   }
 
@@ -462,6 +477,7 @@ limitations under the License.
   let readPending = false;
   function onEvent(event) {
     if (readPending && editor.startsRead(event)) { readPending = false; readAll(); }
+    if (event.type === "version") markChoices();
     const reply = editor.replyValue(event);
     if (reply) onReply(reply);
   }

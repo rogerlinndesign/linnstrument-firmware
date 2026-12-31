@@ -27,6 +27,9 @@ The pages use everything that firmware 2.4.0 added for them. They work with olde
   calibrated, the notes left out of the rows, and which touch a shared channel's pressure follows)
   as needing it.
 
+On anything older than 2.4.1, the settings editor also greys out the choices that version added:
+violet for the split colors, and Trail, Glow and Ripple for the touch animation.
+
 These are the pages:
 
 * `settings_editor.html`: every setting the instrument exposes over MIDI, as a form with the two

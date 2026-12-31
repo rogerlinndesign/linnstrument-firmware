@@ -146,6 +146,18 @@ test("only the parameters firmware 2.4.0 added are marked as needing it", () => 
   [245, 270, 288, 299, 66, 68, 166, 168].forEach((n) => assert.equal(editor.needsNewerFirmware(n), false));
 });
 
+test("only the choices firmware 2.4.1 added are marked as needing it, on an older one", () => {
+  const marked = (info) => editor.parameters.flatMap((p) => (p.options || [])
+    .filter((o) => editor.choiceNeedsNewerFirmware(p.number, o.value, info)).map((o) => p.number + " " + o.label));
+  const split = (n) => [30, 31, 32, 33].map((c) => n + c + " Violet").concat(["Trail", "Glow", "Ripple"].map((a) => n + 61 + " " + a));
+  const added = split(0).concat(split(100));
+  assert.deepEqual(marked({ version: "2.4.0 build 77", versionNumber: 240, firmwareOld: false }), added);
+  assert.deepEqual(marked({ version: null, firmwareOld: true }), added);
+  assert.deepEqual(marked({ version: "2.4.1 build 79", versionNumber: 241, firmwareOld: false }), []);
+  assert.deepEqual(marked({ version: "2.5.0", versionNumber: 250, firmwareOld: false }), []);
+  assert.deepEqual(marked({ version: null, versionNumber: 240, firmwareOld: false }), []);
+});
+
 test("switching MIDI to the jacks, which cuts the page off, asks for a second click", () => {
   assert.match(editor.confirmation(234, 0), /MIDI jacks/);
   assert.equal(editor.confirmation(234, 1), null);

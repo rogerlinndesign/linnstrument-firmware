@@ -174,8 +174,17 @@ limitations under the License.
     return number === 67 || number === 167 || (number >= 271 && number <= 287);
   }
 
+  // violet for the split colors and Trail, Glow and Ripple arrived with firmware 2.4.1, an older one
+  // ignores them; info is the connection's, and without a known version nothing is ruled out
+  function choiceNeedsNewerFirmware(number, value, info) {
+    const split = number % 100;
+    if (number >= 200 || !((split >= 30 && split <= 33 && value === 12) || (split === 61 && value >= 16))) return false;
+    return !!info.firmwareOld || (!!info.version && info.versionNumber < 241);
+  }
+
   return {
     needsNewerFirmware: needsNewerFirmware,
+    choiceNeedsNewerFirmware: choiceNeedsNewerFirmware,
     confirmation: confirmation,
     choiceLabel: choiceLabel,
     valueMeaning: valueMeaning,
